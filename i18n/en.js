@@ -90,6 +90,8 @@ window.TRANSLATIONS.en = {
   'התוסף עדיין לא דורג': 'This plugin has no ratings yet',
   'צילומי מסך': 'Screenshots',
   'צילום מסך': 'Screenshot',
+  'הקודם': 'Previous',
+  'הבא': 'Next',
 
   // ── התקנה ועדכון ──
   'מותקן ✓': 'Installed ✓',
