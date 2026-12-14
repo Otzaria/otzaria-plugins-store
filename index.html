@@ -750,6 +750,33 @@
       gap: 12px;
     }
 
+    #mirror-install-dialog {
+      margin: auto;
+      width: min(512px, calc(100vw - 32px));
+      max-height: 85vh;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-8);
+      background: var(--color-surface-container-high);
+      color: var(--color-on-surface);
+      box-shadow: var(--shadow-dialog);
+    }
+    #mirror-install-dialog::backdrop { background: var(--color-scrim-dialog); }
+    #mirror-install-dialog .modal-body { padding: 0 24px 20px; line-height: 1.6; }
+    #mirror-install-path {
+      display: block;
+      margin-top: 12px;
+      padding: 12px;
+      direction: ltr;
+      text-align: start;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      user-select: text;
+      background: var(--color-surface);
+      border-radius: var(--radius-8);
+    }
+    #mirror-install-status { margin-top: 12px; color: var(--color-on-surface-variant); }
+
     /* ── דף פרטי תוסף (כמו עמוד התוסף באתר) ── */
     #detail-page {
       padding: 12px 20px 40px;
@@ -1005,7 +1032,7 @@
       left: 50%;
       transform: translateX(-50%);
       padding: 4px 12px;
-      border-radius: 999px;
+      border-radius: var(--radius-8);
       background: color-mix(in srgb, var(--color-on-scrim) 15%, transparent);
       color: var(--color-on-scrim);
       font-size: var(--fs-13);
@@ -1203,6 +1230,19 @@
   </div>
 </div>
 
+<dialog id="mirror-install-dialog" aria-labelledby="mirror-install-title">
+  <div class="modal-header"><h2 id="mirror-install-title"></h2></div>
+  <div class="modal-body">
+    <p id="mirror-install-info"></p>
+    <pre id="mirror-install-path"></pre>
+    <p id="mirror-install-status" role="status"></p>
+  </div>
+  <div class="modal-footer">
+    <button class="btn btn-md btn-text" id="mirror-install-close" type="button" data-t="סגור">סגור</button>
+    <button class="btn btn-md btn-filled" id="mirror-install-open" type="button" data-t="פתיחת בורר הקבצים באוצריא">פתיחת בורר הקבצים באוצריא</button>
+  </div>
+</dialog>
+
 <div id="lightbox" class="hidden" role="dialog" aria-modal="true" data-t-aria-label="צילום מסך" aria-label="צילום מסך">
   <button class="icon-btn" id="lightbox-close" type="button" data-t-title="סגור" title="סגור" data-t-aria-label="סגור" aria-label="סגור"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
   <button class="icon-btn lightbox-nav" id="lightbox-prev" type="button" data-t-title="הקודם" title="הקודם" data-t-aria-label="הקודם" aria-label="הקודם"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></button>
@@ -1230,13 +1270,17 @@
   const DEFAULT_IMG = BASE + '/logo.webp';
 
   // כתובת מלאה לנכס מהקטלוג: יחסית לאתר, או mirror:<נתיב> במצב אופליין.
-  const absUrl = u => (u.startsWith('http') || StoreOfflineMirror.isMirrorUrl(u) ? u : BASE + u);
+  const assetSource = u => (u.startsWith('http') || StoreOfflineMirror.isMirrorUrl(u) ? u : BASE + u);
 
   // ── מצב אופליין: מראת "עדכוני אוצריא" ────────────────────────────
   // התיקייה שהמשתמש אישר (fs.pickUserFolder) נשמרת כ-{ folderToken, name }.
   // כשאין אינטרנט החנות נטענת ממנה; mirror מחזיק את המקור הפעיל, או null.
   const MIRROR_KEY = 'otzaria_store_offline_mirror';
   let mirror = null;
+  let mirrorFolderBusy = false;
+  // Catalogues and images both create file grants. Keep every handle under its
+  // folder so disconnecting also releases catalogue tokens and late responses.
+  const mirrorFileScopes = new Map();
 
   // קריאת SDK שמחזירה את data, וזורקת Error עם קוד השגיאה של אוצריא.
   async function sdk(method, args) {
@@ -1250,9 +1294,25 @@
 
   const isMirrorFolderGone = e => /unknown folder token|folder no longer exists|granted folder path changed/.test(e.message);
 
-  async function savedMirror() {
-    const value = await persistentGet(MIRROR_KEY);
+  async function savedMirror(strict = false) {
+    const value = strict ? await sdk('storage.get', { key: MIRROR_KEY }) : await persistentGet(MIRROR_KEY);
     return value && typeof value === 'object' && typeof value.folderToken === 'string' ? value : null;
+  }
+
+  async function openMirrorFolderFile(folderToken, path) {
+    let scope = mirrorFileScopes.get(folderToken);
+    if (!scope) {
+      scope = { tokens: new Set(), released: false };
+      mirrorFileScopes.set(folderToken, scope);
+    }
+    if (scope.released) throw new Error('error.not_found: unknown folder token');
+    const file = await sdk('fs.openFolderFile', { folderToken, path });
+    if (scope.released) {
+      await revokeFileToken(file.token);
+      throw new Error('error.not_found: unknown folder token');
+    }
+    scope.tokens.add(file.token);
+    return file;
   }
 
   // מוצא בתיקייה המאושרת catalog.json של מראה ומחזיר { base, catalog }. קובץ
@@ -1261,7 +1321,7 @@
     let lastError = null;
     for (const dir of StoreOfflineMirror.CATALOG_DIRS) {
       try {
-        const file = await sdk('fs.openFolderFile', { folderToken, path: StoreOfflineMirror.join(dir, 'catalog.json') });
+        const file = await openMirrorFolderFile(folderToken, StoreOfflineMirror.join(dir, 'catalog.json'));
         // ה-token אינו משוחרר כאן: לאותו קובץ יש token אחד, וקריאה מקבילה הייתה נשברת.
         const text = await sdk('fs.readTextFile', { token: file.token });
         return { base: dir, catalog: StoreOfflineMirror.parseCatalog(text) };
@@ -1276,7 +1336,9 @@
 
   async function loadMirrorSource(saved) {
     const { base, catalog } = await readMirrorCatalog(saved.folderToken);
-    const plugins = StoreOfflineMirror.toStorePlugins(catalog, base);
+    // Build home counts and category limits from the same compatible catalogue
+    // the UI displays, rather than counting unavailable builds in those rows.
+    const plugins = StoreOfflineMirror.toStorePlugins(catalog, base).map(toEffectivePlugin).filter(Boolean);
     return {
       plugins,
       home: StoreOfflineMirror.toStoreHome(catalog, plugins),
@@ -1286,40 +1348,80 @@
 
   // בחירת התיקייה: אוצריא מציגה דיאלוג תיקייה ודיאלוג הסכמה משלה. נשמרת רק
   // תיקייה שבאמת נמצא בה קטלוג, והתיקייה הקודמת משוחררת.
-  async function pickMirrorFolder(btn) {
-    let picked;
-    try {
-      picked = await sdk('fs.pickUserFolder', { title: t('בחירת תיקיית העדכונים האופליין') });
-    } catch (e) {
-      if (btn) btn.textContent = /unknown_method/.test(e.message)
-        ? t('גרסת אוצריא שלך אינה תומכת בכך. עדכנו את אוצריא.')
-        : t('לא ניתן לבחור תיקייה. בדקו את הרשאות התוסף.');
-      return;
-    }
-    if (!picked || picked.cancelled) return;
-    const next = { folderToken: picked.folderToken, name: picked.name || '' };
-    try {
-      await loadMirrorSource(next);
-    } catch (e) {
-      if (btn) btn.textContent = mirrorErrorText({ mirrorError: e, mirrorName: next.name });
-      return;
-    }
-    const previous = await savedMirror();
-    await persistentSet(MIRROR_KEY, next);
-    if (previous && previous.folderToken !== next.folderToken) revokeMirrorFolder(previous);
-    reload();
+  function updateMirrorFolderButtons() {
+    document.querySelectorAll('.mirror-change, .mirror-forget, .error-mirror')
+      .forEach(button => { button.disabled = mirrorFolderBusy; });
   }
 
-  async function forgetMirror() {
-    const previous = await savedMirror();
-    await persistentSet(MIRROR_KEY, null);
-    if (previous) revokeMirrorFolder(previous);
-    reload();
+  async function changeMirrorFolder(btn, action) {
+    // One folder operation at a time. Keep the document alive while the host's
+    // picker/consent dialog is open, just as for an installation dialog.
+    if (mirrorFolderBusy) return;
+    mirrorFolderBusy = true;
+    updateMirrorFolderButtons();
+    try {
+      await restoreState.guard(action);
+    } catch {
+      if (btn) btn.textContent = t('לא ניתן להתחיל את הפעולה כרגע. נסו שוב');
+    } finally {
+      mirrorFolderBusy = false;
+      updateMirrorFolderButtons();
+    }
   }
 
-  function revokeMirrorFolder(saved) {
-    releaseMirrorFiles(saved.folderToken);
-    Promise.resolve().then(() => Otzaria.call('fs.revokeFolder', { folderToken: saved.folderToken })).catch(() => {});
+  function pickMirrorFolder(btn) {
+    return changeMirrorFolder(btn, async () => {
+      const previous = await savedMirror(true);
+      let picked;
+      try {
+        picked = await sdk('fs.pickUserFolder', { title: t('בחירת תיקיית העדכונים האופליין') });
+      } catch (e) {
+        if (btn) btn.textContent = /unknown_method/.test(e.message)
+          ? t('גרסת אוצריא שלך אינה תומכת בכך. עדכנו את אוצריא.')
+          : t('לא ניתן לבחור תיקייה. בדקו את הרשאות התוסף.');
+        return;
+      }
+      if (!picked || picked.cancelled) return;
+      const next = { folderToken: picked.folderToken, name: picked.name || '' };
+      if (mirrorFileScopes.get(next.folderToken)?.released) mirrorFileScopes.delete(next.folderToken);
+      const isNewFolder = !previous || previous.folderToken !== next.folderToken;
+      try {
+        await loadMirrorSource(next);
+      } catch (e) {
+        if (isNewFolder) await revokeMirrorFolder(next);
+        if (btn) btn.textContent = mirrorErrorText({ mirrorError: e, mirrorName: next.name });
+        return;
+      }
+      try {
+        if (await sdk('storage.set', { key: MIRROR_KEY, value: next }) !== true) throw new Error('Folder was not saved');
+      } catch {
+        if (isNewFolder) await revokeMirrorFolder(next);
+        if (btn) btn.textContent = t('לא ניתן לשמור את הגדרות התיקייה. נסו שוב.');
+        return;
+      }
+      if (previous && isNewFolder) await revokeMirrorFolder(previous);
+      await reload();
+    });
+  }
+
+  function forgetMirror(btn) {
+    return changeMirrorFolder(btn, async () => {
+      const previous = await savedMirror(true);
+      try {
+        // storage.set rejects null; remove is the SDK's deletion operation.
+        if (await sdk('storage.remove', { key: MIRROR_KEY }) !== true) throw new Error('Folder was not removed');
+      } catch {
+        if (btn) btn.textContent = t('לא ניתן לשמור את הגדרות התיקייה. נסו שוב.');
+        return;
+      }
+      if (previous) await revokeMirrorFolder(previous);
+      await reload();
+    });
+  }
+
+  async function revokeMirrorFolder(saved) {
+    await releaseMirrorFiles(saved.folderToken);
+    await Promise.resolve().then(() => Otzaria.call('fs.revokeFolder', { folderToken: saved.folderToken })).catch(() => {});
   }
 
   function renderMirrorBanner() {
@@ -1333,25 +1435,26 @@
       + `<button class="btn btn-text mirror-change" type="button">${esc(t('החלפת תיקייה'))}</button>`
       + `<button class="btn btn-text mirror-forget" type="button">${esc(t('ניתוק התיקייה'))}</button>`;
     el.querySelector('.mirror-change').onclick = e => pickMirrorFolder(e.currentTarget);
-    el.querySelector('.mirror-forget').onclick = () => forgetMirror();
+    el.querySelector('.mirror-forget').onclick = e => forgetMirror(e.currentTarget);
+    updateMirrorFolderButtons();
     el.classList.remove('hidden');
   }
 
   function revokeFileToken(token) {
-    Promise.resolve().then(() => Otzaria.call('fs.revokeFile', { token })).catch(() => {});
+    return Promise.resolve().then(() => Otzaria.call('fs.revokeFile', { token })).catch(() => {});
   }
 
   // כתובת מקומית לקובץ במראה (תמונה). הצלחה נשמרת במטמון לפי תיקייה ונתיב;
   // כישלון לא, כדי שכונן שחובר מחדש יציג את התמונות ברענון הבא.
   const mirrorFiles = new Map();
-  function mirrorFileUrl(path) {
+  function mirrorImageSource(path) {
     if (!mirror) return Promise.resolve(null);
     const key = mirror.folderToken + '\n' + path;
     if (!mirrorFiles.has(key)) {
       const folderToken = mirror.folderToken;
       mirrorFiles.set(key, (async () => {
         for (const candidate of StoreOfflineMirror.fileCandidates(path)) {
-          try { return await sdk('fs.openFolderFile', { folderToken, path: candidate }); } catch {}
+          try { return await openMirrorFolderFile(folderToken, candidate); } catch {}
         }
         mirrorFiles.delete(key);
         return null;
@@ -1361,12 +1464,17 @@
   }
 
   // משחרר את הקבצים שנפתחו מתיקייה שנותקה או הוחלפה.
-  function releaseMirrorFiles(folderToken) {
-    for (const [key, pending] of mirrorFiles) {
+  async function releaseMirrorFiles(folderToken) {
+    for (const key of mirrorFiles.keys()) {
       if (!key.startsWith(folderToken + '\n')) continue;
       mirrorFiles.delete(key);
-      pending.then(file => { if (file) revokeFileToken(file.token); });
     }
+    const scope = mirrorFileScopes.get(folderToken);
+    if (!scope) return;
+    scope.released = true;
+    const tokens = [...scope.tokens];
+    scope.tokens.clear();
+    await Promise.all(tokens.map(revokeFileToken));
   }
 
   // תמונות המראה נכתבות עם data-mirror ומקבלות src כשהכתובת המקומית מוכנה.
@@ -1374,7 +1482,7 @@
     const imgs = root.matches('img[data-mirror]') ? [root] : [...root.querySelectorAll('img[data-mirror]')];
     imgs.filter(img => !img.dataset.mirrorState).forEach(img => {
       img.dataset.mirrorState = 'pending';
-      mirrorFileUrl(img.dataset.mirror).then(url => {
+      mirrorImageSource(img.dataset.mirror).then(url => {
         img.dataset.mirrorState = url ? 'ready' : 'missing';
         if (url) img.src = url;
       });
@@ -1750,7 +1858,7 @@
     const list = document.getElementById('updates-list');
     list.innerHTML = '';
     updates.forEach(({ installed, plugin }) => {
-      const downloadUrl = absUrl(plugin.downloadUrl);
+      const downloadUrl = assetSource(plugin.downloadUrl);
       const row = document.createElement('div');
       row.className = 'update-row';
       row.innerHTML = `
@@ -1759,7 +1867,7 @@
           <div class="update-name" dir="auto" title="${esc(plugin.name)}">${esc(plugin.name)}</div>
           <div class="update-versions">${esc(t('{from} ← {to}', { from: installed.version, to: plugin.version }))}</div>
         </div>
-        <button class="btn btn-tonal update-btn" type="button" data-url="${esc(downloadUrl)}" data-update="1">${esc(t('עדכן'))}</button>`;
+        <button class="btn btn-tonal update-btn" type="button" data-url="${esc(downloadUrl)}" data-update="1">${esc(t(mirror ? 'עדכון מקובץ' : 'עדכן'))}</button>`;
       list.appendChild(row);
     });
 
@@ -1783,9 +1891,13 @@
     });
 
     const updateAllBtn = document.getElementById('update-all-btn');
+    // The host's plugin-owned local picker accepts new installations only.
+    // Existing plugins are updated from the app's own Tools and Plugins screen.
+    updateAllBtn.classList.toggle('hidden', Boolean(mirror));
     updateAllBtn.disabled = false;
     updateAllBtn.textContent = t('עדכן הכל');
     updateAllBtn.onclick = async () => {
+      if (mirror) return;
       updateAllBtn.disabled = true;
       updateAllBtn.textContent = t('מעדכן...');
       try {
@@ -1875,18 +1987,19 @@
   });
 
   async function loadOnlineSource() {
-    const [catalogRes, homeRes] = await Promise.all([
-      apiFetch(withAppVersion(API)),
-      // דף הבית האצור — כשל בו אינו מפיל את החנות (נופלים ל"כל התוספים")
-      apiFetch(withAppVersion(BASE + '/api/plugins/store-home')).catch(() => null),
-    ]);
+    // Start both reads together, but validate the essential catalogue before
+    // waiting for the optional home response. A blocked catalogue must not
+    // delay the local fallback behind an unrelated slow home request.
+    const homePromise = apiFetch(withAppVersion(BASE + '/api/plugins/store-home')).catch(() => null);
+    const catalogRes = await apiFetch(withAppVersion(API));
     if (catalogRes.status !== 200) throw new Error(`HTTP ${catalogRes.status}`);
+    const plugins = JSON.parse(catalogRes.body);
+    if (!Array.isArray(plugins)) throw new Error('invalid catalogue');
+    const homeRes = await homePromise;
     let home = null;
     if (homeRes && homeRes.status === 200) {
       try { home = JSON.parse(homeRes.body); } catch { /* נופלים ל"כל התוספים" */ }
     }
-    const plugins = JSON.parse(catalogRes.body);
-    if (!Array.isArray(plugins)) throw new Error('invalid catalogue');
     return { plugins, home, mirror: null };
   }
 
@@ -1927,7 +2040,7 @@
       // לכל תוסף בוחרים את הגרסה הגבוהה ביותר התואמת לגרסת אוצריא של המשתמש
       // (לא בהכרח האחרונה). תוסף שאין לו אף גרסה תואמת — מוסר מהרשימה. כך
       // המשתמש רואה ומתעדכן לגרסה התומכת גם אם הגרסה האחרונה אינה תואמת אצלו.
-      allPlugins = source.plugins.map(toEffectivePlugin).filter(Boolean);
+      allPlugins = mirror ? source.plugins : source.plugins.map(toEffectivePlugin).filter(Boolean);
       if (installedRes.success) {
         adoptInstalledList(installedRes.data);
       }
@@ -2495,7 +2608,7 @@
     const art = document.createElement('article');
     art.className = 'card';
 
-    const downloadUrl = absUrl(p.downloadUrl);
+    const downloadUrl = assetSource(p.downloadUrl);
 
     art.innerHTML = `
       <div class="card-head">
@@ -2550,8 +2663,8 @@
     if (!options.preserve) pendingScroll = 0;
     showDetailPage();
 
-    const downloadUrl = absUrl(p.downloadUrl);
-    const screenshots = (p.screenshots || []).map(absUrl);
+    const downloadUrl = assetSource(p.downloadUrl);
+    const screenshots = (p.screenshots || []).map(assetSource);
     const shortDesc = String(p.shortDescription || '').trim();
     const fullDesc = String(p.description || '').trim();
     const heroDesc = shortDesc || fullDesc;
@@ -2644,7 +2757,9 @@
 
     const thumbs = [...detail.querySelectorAll('.screenshot-thumb')];
     thumbs.forEach((img, i) => {
-      img.addEventListener('click', () => openLightbox(thumbs.map(th => th.src), i));
+      // Keep canonical URLs: an offline thumbnail may still show EMPTY_IMG
+      // while its local file handle is being resolved.
+      img.addEventListener('click', () => openLightbox(screenshots, i));
     });
     restoreState.changed();
     return finishRender(seq);
@@ -2661,7 +2776,7 @@
       if (!pluginId) return `<button class="${openClassName || className}" type="button" disabled>${esc(t('מותקן ✓'))}</button>`;
       return `<button class="${openClassName || className} open-btn" type="button" data-plugin-id="${esc(pluginId)}" title="${esc(t('פתיחת התוסף'))}">${esc(t('מותקן ✓ · פתיחה'))}</button>`;
     }
-    const label = state === 'update' ? t('עדכון') : t('התקנה');
+    const label = state === 'update' ? t(mirror ? 'עדכון מקובץ' : 'עדכון') : t('התקנה');
     const icon = state === 'update' ? UPDATE_ICON : DOWNLOAD_ICON;
     return `<button class="${className}" type="button" data-url="${esc(downloadUrl)}"${state === 'update' ? ' data-update="1"' : ''}>${icon}${esc(label)}</button>`;
   }
@@ -2699,7 +2814,7 @@
   // אוצריא בחצי הגודל. alt ריק: השם כתוב ממש לצד האייקון.
   function pluginIconHtml(p, sizeClass) {
     // במראה אין רשת: בלי תמונה האריח נשאר ריק במקום לפנות לאתר.
-    const src = p.image ? absUrl(p.image) : (mirror ? EMPTY_IMG : DEFAULT_IMG);
+    const src = p.image ? assetSource(p.image) : (mirror ? EMPTY_IMG : DEFAULT_IMG);
     return `<span class="plugin-icon${sizeClass ? ' ' + sizeClass : ''}${p.image ? '' : ' is-fallback'}">`
       + `<img ${imgSrcAttr(src)} alt="" loading="lazy"></span>`;
   }
@@ -2863,9 +2978,20 @@
   // תצוגה מוגדלת של צילומי מסך עם מעבר בין התמונות של אותו תוסף (מעגלי)
   let lightboxImages = [];
   let lightboxIndex = 0;
+  let lightboxSeq = 0;
   function renderLightbox() {
+    const seq = ++lightboxSeq;
     const n = lightboxImages.length;
-    document.getElementById('lightbox-img').src = lightboxImages[lightboxIndex] || '';
+    const url = lightboxImages[lightboxIndex] || '';
+    const img = document.getElementById('lightbox-img');
+    if (StoreOfflineMirror.isMirrorUrl(url)) {
+      const folderToken = mirror && mirror.folderToken;
+      img.src = EMPTY_IMG;
+      mirrorImageSource(StoreOfflineMirror.pathOf(url)).then(resolved => {
+        if (seq !== lightboxSeq || !mirror || mirror.folderToken !== folderToken) return;
+        if (resolved) img.src = resolved;
+      });
+    } else img.src = url;
     document.getElementById('lightbox-counter').textContent = `${lightboxIndex + 1} / ${n}`;
     document.getElementById('lightbox').classList.toggle('single', n < 2);
   }
@@ -2881,7 +3007,12 @@
     lightboxIndex = (lightboxIndex + delta + n) % n;
     renderLightbox();
   }
-  function closeLightbox() { hide('lightbox'); }
+  function closeLightbox() {
+    lightboxSeq++;
+    lightboxImages = [];
+    document.getElementById('lightbox-img').removeAttribute('src');
+    hide('lightbox');
+  }
 
   // ── הודעת שגיאה בטעינה ───────────────────────────────────────────
   // כשאין חיבור לאינטרנט מציגים הסבר פשוט במקום הודעה טכנית (SocketException
@@ -2978,7 +3109,7 @@
   // מאתר את התוסף בקטלוג לפי כתובת ההורדה שלו (הכפתורים נושאים רק data-url).
   function pluginByDownloadUrl(downloadUrl) {
     return allPlugins.find(p => {
-      return absUrl(p.downloadUrl) === downloadUrl;
+      return assetSource(p.downloadUrl) === downloadUrl;
     }) || null;
   }
 
@@ -3029,6 +3160,7 @@
   // שבה שורה שהצליחה יורדת מהרשימה אחרי רגע (ואין טעם בכפתור שייעלם).
   async function installPluginTracked(btn, downloadUrl, isUpdate, offerOpen = true) {
     const plugin = pluginByDownloadUrl(downloadUrl);
+    const source = mirror;
     const updating = isUpdate !== undefined
       ? isUpdate
       : Boolean(plugin && installStateOf(plugin) === 'update');
@@ -3041,7 +3173,7 @@
     try {
       return await restoreState.guard(async () => {
         if (StoreOfflineMirror.isMirrorUrl(downloadUrl)) {
-          return installFromMirror(btn, plugin, downloadUrl, words, offerOpen);
+          return installFromMirror(btn, plugin, downloadUrl, words, offerOpen, updating, source);
         }
         const token = await createInstallToken(downloadUrl);
         let request;
@@ -3096,60 +3228,135 @@
     }
   }
 
-  // התקנה מקובץ במראה. אוצריא מוודאת שהקובץ בתוך התיקייה המאושרת ומציגה את
-  // דיאלוג ההרשאות; אין דיווח מהשרת, ולכן ההצלחה נקבעת לפי plugin.listInstalled.
-  async function installFromMirror(btn, plugin, downloadUrl, words, offerOpen) {
-    const folderToken = mirror && mirror.folderToken;
-    let request = null;
-    let errorText = '';
-    let transportLost = false;
-    if (folderToken && plugin) {
-      for (const path of StoreOfflineMirror.fileCandidates(StoreOfflineMirror.pathOf(downloadUrl))) {
-        errorText = '';
-        try {
-          request = await Otzaria.call('plugin.requestInstall', { folderToken, path });
-          transportLost = false;
-        } catch (e) {
-          request = null;
-          transportLost = true;
-          errorText = String((e && e.message) || e);
-        }
-        if (request && request.error) errorText = [request.error.code, request.error.message].filter(Boolean).join(': ');
-        if (!/not_found: file not found/.test(errorText)) break;
+  // The app deliberately owns archive selection. A plugin may request only
+  // { local: true }, never pass a path, and that picker supports NEW installs.
+  // Existing plugins (and packages requiring manual installation) use the
+  // app's Tools and Plugins screen. Keep those two workflows explicit.
+  let localInstallInProgress = false;
+  let localPickerSupported = true;
+
+  async function mirrorArchivePath(source, downloadUrl) {
+    let lastError;
+    for (const path of StoreOfflineMirror.fileCandidates(StoreOfflineMirror.pathOf(downloadUrl))) {
+      try {
+        await openMirrorFolderFile(source.folderToken, path);
+        return path;
+      } catch (e) {
+        lastError = e;
+        if (isMirrorFolderGone(e) || !/not_found.*file not found/i.test(e.message)) throw e;
       }
     }
-    if (!request || request.success !== true || request.data !== true) {
-      if (transportLost) restoreState.keepAliveForUnreportedOperation();
-      btn.disabled = false;
-      const error = new Error(errorText);
-      btn.textContent = request && request.success === true ? t('ההתקנה בוטלה')
-        : /url required/.test(errorText) ? t('נדרשת גרסת אוצריא חדשה יותר להתקנה מהתיקייה')
-        : isMirrorFolderGone(error) || /permission/i.test(errorText)
-          ? mirrorErrorText({ mirrorError: error, mirrorName: mirror ? mirror.name : '' })
-        : /not_found/.test(errorText) ? t('קובץ התוסף לא נמצא בתיקייה')
-        : t('שגיאה');
-      return 'failure';
-    }
-    const result = await waitForLocalInstall(plugin);
-    if (result === 'success') {
-      btn.textContent = words.success;
-      const pluginId = offerOpen ? installedIdOf(plugin) : null;
-      if (pluginId) makeOpenButton(btn, pluginId, words.successOpen);
-    } else {
-      restoreState.keepAliveForUnreportedOperation();
-      btn.textContent = t('נשלח ✓');
-    }
-    return result;
+    throw lastError || new Error('error.not_found: file not found');
   }
 
-  // ממתין עד שהגרסה המותקנת מגיעה לגרסה שנשלחה. ביטול בדיאלוג אינו מדווח,
-  // ולכן אחרי פרק הזמן נשאר "נשלח ✓".
+  function showMirrorInstallDialog(plugin, source, path, allowPicker, status = '') {
+    const dialog = document.getElementById('mirror-install-dialog');
+    document.getElementById('mirror-install-title').textContent = plugin.name + ' · ' + t('גרסה {v}', { v: plugin.version });
+    document.getElementById('mirror-install-info').textContent = allowPicker
+      ? t('בבורר הקבצים של אוצריא, בחרו את הקובץ הבא מתוך תיקיית העדכונים. לאחר הבחירה, השלימו את אישור ההתקנה באוצריא.')
+      : t('להתקנה או לעדכון מקובץ, פתחו באוצריא את „כלים ותוספים”, בחרו „התקן תוסף חדש” ובחרו את הקובץ הבא מתוך תיקיית העדכונים. בסיום, חזרו לחנות ולחצו על רענון.');
+    document.getElementById('mirror-install-path').textContent = StoreOfflineMirror.join(source.name, path);
+    document.getElementById('mirror-install-status').textContent = status;
+    const open = document.getElementById('mirror-install-open');
+    open.classList.toggle('hidden', !allowPicker);
+    open.onclick = () => dialog.close('pick');
+    document.getElementById('mirror-install-close').onclick = () => dialog.close('close');
+    dialog.returnValue = '';
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'pick'), { once: true });
+      dialog.showModal();
+    });
+  }
+
+  async function installFromMirror(btn, plugin, downloadUrl, words, offerOpen, updating, source) {
+    const resetButton = () => {
+      btn.disabled = false;
+      btn.textContent = t(updating ? 'עדכון מקובץ' : 'התקנה');
+    };
+    if (localInstallInProgress || !source || !plugin || mirror?.folderToken !== source.folderToken) {
+      btn.disabled = false;
+      btn.textContent = t('לא ניתן להתחיל את הפעולה כרגע. נסו שוב');
+      return 'failure';
+    }
+    localInstallInProgress = true;
+    try {
+      let path;
+      try {
+        path = await mirrorArchivePath(source, downloadUrl);
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = isMirrorFolderGone(e) || /permission/i.test(e.message)
+          ? mirrorErrorText({ mirrorError: e, mirrorName: source.name })
+          : t('קובץ התוסף לא נמצא בתיקייה');
+        return 'failure';
+      }
+      const best = selectBestVersion(plugin, appVersion);
+      const allowPicker = localPickerSupported && !updating && !plugin.hasService &&
+        plugin.supportsDirectInstall !== false && best?.supportsDirectInstall !== false;
+      const proceed = await showMirrorInstallDialog(plugin, source, path, allowPicker);
+      if (!proceed) {
+        resetButton();
+        return 'cancelled';
+      }
+      // The source can change while an earlier restore-state clear is pending.
+      if (mirror?.folderToken !== source.folderToken) {
+        resetButton();
+        return 'cancelled';
+      }
+      let request;
+      try {
+        request = await Otzaria.call('plugin.requestInstall', { local: true });
+      } catch {
+        restoreState.keepAliveForUnreportedOperation();
+        btn.disabled = false;
+        btn.textContent = t('לא התקבל אישור להתקנה. בדקו באוצריא לפני ניסיון נוסף.');
+        return 'no_report';
+      }
+      if (!request || request.success !== true || request.data !== true) {
+        const errorText = [request?.error?.code, request?.error?.message].filter(Boolean).join(': ');
+        if (/unknown_method|url required|file paths are unsupported|expected only local/i.test(errorText)) {
+          localPickerSupported = false;
+          await showMirrorInstallDialog(plugin, source, path, false,
+            t('גרסת אוצריא זו אינה תומכת בפתיחת בורר הקבצים מהחנות. אפשר להתקין דרך „כלים ותוספים”.'));
+          resetButton();
+        } else {
+          // A malformed/lost acknowledgement cannot prove there is no host dialog.
+          if (!request || (request.success !== false && request.data !== false)) {
+            restoreState.keepAliveForUnreportedOperation();
+          }
+          btn.disabled = false;
+          btn.textContent = t('לא ניתן לפתוח את ההתקנה באוצריא. נסו שוב.');
+        }
+        return 'failure';
+      }
+      // true acknowledges the picker, even if it was cancelled. Only an actual
+      // matching installed identity/version may turn this card into success.
+      btn.textContent = t('ממתין להשלמת ההתקנה באוצריא...');
+      const result = await waitForLocalInstall(plugin);
+      if (result === 'success') {
+        btn.textContent = words.success;
+        const pluginId = offerOpen ? installedIdOf(plugin) : null;
+        if (pluginId) makeOpenButton(btn, pluginId, words.successOpen);
+      } else {
+        restoreState.keepAliveForUnreportedOperation();
+        btn.disabled = false;
+        btn.textContent = t('ההתקנה לא אומתה. בדקו באוצריא לפני ניסיון נוסף.');
+      }
+      return result;
+    } finally {
+      localInstallInProgress = false;
+    }
+  }
+
+  // ממתין להופעת התוסף והגרסה המוצגים. אישור פתיחת הבורר אינו אישור התקנה.
   async function waitForLocalInstall(plugin) {
     const startedAt = Date.now();
     while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
       await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
       await refreshInstalledFromApp();
-      const inst = findInstalled(plugin);
+      // A native picker can select another archive with the same display name.
+      // Legacy name matching is useful for browsing, but cannot prove success.
+      const inst = plugin.pluginUid && installedPlugins.find(p => p.pluginId === plugin.pluginUid);
       if (inst && compareVersions(inst.version, plugin.version) >= 0) return 'success';
     }
     return 'no_report';

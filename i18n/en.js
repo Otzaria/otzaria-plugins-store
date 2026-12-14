@@ -157,4 +157,19 @@ window.TRANSLATIONS.en = {
   'נדרשת גרסת אוצריא חדשה יותר להתקנה מהתיקייה': 'Installing from the folder requires a newer Otzaria version',
   'קובץ התוסף לא נמצא בתיקייה': 'The plugin file was not found in the folder',
   'ההתקנה בוטלה': 'Installation cancelled',
+  'לא ניתן לשמור את הגדרות התיקייה. נסו שוב.': 'Could not save the folder settings. Please try again.',
+  'עדכון מקובץ': 'Update from file',
+  'פתיחת בורר הקבצים באוצריא': 'Open the file picker in Otzaria',
+  'בבורר הקבצים של אוצריא, בחרו את הקובץ הבא מתוך תיקיית העדכונים. לאחר הבחירה, השלימו את אישור ההתקנה באוצריא.':
+    'In Otzaria’s file picker, select the following file in the update folder. Then complete the installation confirmation in Otzaria.',
+  'להתקנה או לעדכון מקובץ, פתחו באוצריא את „כלים ותוספים”, בחרו „התקן תוסף חדש” ובחרו את הקובץ הבא מתוך תיקיית העדכונים. בסיום, חזרו לחנות ולחצו על רענון.':
+    'To install or update from a file, open Tools and Plugins in Otzaria, choose Install New Plugin, and select the following file in the update folder. When finished, return to the store and refresh.',
+  'גרסת אוצריא זו אינה תומכת בפתיחת בורר הקבצים מהחנות. אפשר להתקין דרך „כלים ותוספים”.':
+    'This Otzaria version cannot open the file picker from the store. You can install through Tools and Plugins.',
+  'לא התקבל אישור להתקנה. בדקו באוצריא לפני ניסיון נוסף.':
+    'No installation acknowledgement was received. Check in Otzaria before trying again.',
+  'לא ניתן לפתוח את ההתקנה באוצריא. נסו שוב.': 'Could not open the installation in Otzaria. Please try again.',
+  'ממתין להשלמת ההתקנה באוצריא...': 'Waiting for installation to finish in Otzaria…',
+  'ההתקנה לא אומתה. בדקו באוצריא לפני ניסיון נוסף.':
+    'Installation was not confirmed. Check in Otzaria before trying again.',
 };

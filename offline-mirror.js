@@ -22,7 +22,7 @@ window.StoreOfflineMirror = (() => {
   function isSafeRelative(path) {
     if (typeof path !== 'string' || !path.trim()) return false;
     const norm = path.replace(/\\/g, '/');
-    if (norm.startsWith('/') || norm.includes(':')) return false;
+    if (norm.startsWith('/') || norm.includes(':') || norm.includes('\0')) return false;
     return norm.split('/').every(seg => seg !== '..' && seg !== '.');
   }
 
@@ -35,7 +35,7 @@ window.StoreOfflineMirror = (() => {
   }
 
   function localFilesOf(raw) {
-    const files = {};
+    const files = Object.create(null);
     if (raw.localFiles && typeof raw.localFiles === 'object' && !Array.isArray(raw.localFiles)) {
       for (const [version, file] of Object.entries(raw.localFiles)) {
         if (file && isSafeRelative(file.path)) files[version] = file;
@@ -55,11 +55,12 @@ window.StoreOfflineMirror = (() => {
   // תוסף מהקטלוג בצורת /api/plugins. רק בילדים שהקובץ שלהם במראה נשארים —
   // אופליין אי אפשר להתקין בילד אחר, ולכן selectBestVersion בוחר רק מביניהם.
   function toStorePlugin(raw, base) {
-    if (!raw || typeof raw !== 'object' || !str(raw.id)) return null;
+    if (!raw || typeof raw !== 'object' || !str(raw.id) || raw.filteredOut === true) return null;
     const files = localFilesOf(raw);
     const entries = Array.isArray(raw.versions) && raw.versions.length ? raw.versions : [{
       version: raw.version, status: raw.status, compatibleWith: raw.compatibleWith,
       maxAppVersion: raw.maxAppVersion, requiresNetwork: raw.requiresNetwork, isLatest: true,
+      supportsDirectInstall: raw.supportsDirectInstall,
     }];
     const versions = entries
       .filter(v => v && str(v.version) && files[v.version] && /\.otzplugin$/i.test(files[v.version].path))
@@ -69,6 +70,7 @@ window.StoreOfflineMirror = (() => {
         compatibleWith: str(v.compatibleWith),
         maxAppVersion: str(v.maxAppVersion) || null,
         requiresNetwork: v.requiresNetwork === true,
+        supportsDirectInstall: v.supportsDirectInstall !== false,
         pluginFileSize: num(files[v.version].size) || num(v.pluginFileSize),
         releasedAt: str(v.releasedAt),
         isLatest: v.isLatest === true,
@@ -93,6 +95,10 @@ window.StoreOfflineMirror = (() => {
       compatibleWith: str(raw.compatibleWith),
       maxAppVersion: str(raw.maxAppVersion) || null,
       requiresNetwork: raw.requiresNetwork === true,
+      // Keep source restrictions when supplied; older mirrors omit platforms.
+      platforms: Array.isArray(raw.platforms) ? strList(raw.platforms) : undefined,
+      hasService: raw.hasService === true,
+      supportsDirectInstall: raw.supportsDirectInstall !== false,
       tags: strList(raw.tags),
       homepage: str(raw.homepage),
       downloadCount: num(raw.downloadCount),

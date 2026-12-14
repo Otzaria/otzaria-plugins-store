@@ -146,11 +146,12 @@ browserTest('without internet the store loads from the saved mirror and installs
   assert.match(await one.innerText(), /1\.5\.0/);
 
   await one.locator('.install-btn').click();
+  await page.locator('#mirror-install-dialog[open]').waitFor();
+  assert.match(await page.locator('#mirror-install-path').innerText(), /OtzariaData\/mirror\/plugins\/files\/m1\/plugin-1\.5\.0\.otzplugin$/);
+  assert.equal(calls(host, 'plugin.requestInstall').length, 0);
+  await page.locator('#mirror-install-open').click();
   await eventually(() => assert.equal(calls(host, 'plugin.requestInstall').length, 1));
-  assert.deepEqual(calls(host, 'plugin.requestInstall')[0].args, {
-    folderToken: 'dir-fixture',
-    path: 'OtzariaData/mirror/plugins/files/m1/plugin-1.5.0.otzplugin',
-  });
+  assert.deepEqual(calls(host, 'plugin.requestInstall')[0].args, { local: true });
   host.installed = [{ pluginId: 'mirror.one', name: 'Mirror One', version: '1.5.0' }];
   await eventually(async () => assert.match(await one.locator('.open-btn').innerText(), /הותקן בהצלחה/), 8000);
   assert.equal(host.calls.some(call => call.method === 'network.fetchStream' && /install-token|install-result/.test(call.args.url)), false);
@@ -206,13 +207,18 @@ browserTest('a disconnected drive explains itself on the offline screen', async 
   assert.equal(await store.page.locator('#mirror-banner').isVisible(), false);
 });
 
-browserTest('an Otzaria without local install support says so on the button', async open => {
-  const store = await open(offlineWithMirror({ requestResult: fail('error.invalid_params', 'url required') }));
+browserTest('an Otzaria without local picker support offers the real manual installation route', async open => {
+  const store = await open(offlineWithMirror({ localInstallSupported: false }));
   await store.ready();
   await showAll(store.page);
   const button = card(store.page, 'Mirror Two').locator('.install-btn');
   await button.click();
-  await eventually(async () => assert.match(await button.innerText(), /גרסת אוצריא חדשה יותר/));
+  await store.page.locator('#mirror-install-open').click();
+  await eventually(async () => assert.match(await store.page.locator('#mirror-install-status').innerText(), /גרסת אוצריא זו אינה תומכת/));
+  assert.match(await store.page.locator('#mirror-install-info').innerText(), /כלים ותוספים/);
+  assert.equal(await store.page.locator('#mirror-install-open').isVisible(), false);
+  await store.page.locator('#mirror-install-close').click();
+  await eventually(async () => assert.equal(await button.isDisabled(), false));
   assert.equal(await button.isDisabled(), false);
 });
 
@@ -228,7 +234,7 @@ browserTest('disconnecting the folder forgets and revokes it', async open => {
   await store.ready();
   await store.page.locator('#mirror-banner .mirror-forget').click();
   await store.page.locator('#error:not(.hidden)').waitFor();
-  assert.equal(store.host.storage[MIRROR_KEY], null);
+  assert.equal(MIRROR_KEY in store.host.storage, false);
   await eventually(() => assert.deepEqual(calls(store.host, 'fs.revokeFolder').map(c => c.args), [{ folderToken: 'dir-fixture' }]));
 });
 
@@ -257,7 +263,11 @@ browserTest('the standalone store export layout resolves images and installs', a
   const one = card(page, 'Mirror One');
   await eventually(async () => assert.equal(await one.locator('.plugin-icon img').getAttribute('data-mirror-state'), 'ready'));
   await one.locator('.install-btn').click();
-  await eventually(() => assert.ok(calls(host, 'plugin.requestInstall').some(c => c.args.path === 'Data/plugins/m1/plugin-1.5.0.otzplugin')));
+  await page.locator('#mirror-install-dialog[open]').waitFor();
+  assert.match(await page.locator('#mirror-install-path').innerText(), /Data\/plugins\/m1\/plugin-1\.5\.0\.otzplugin$/);
+  assert.ok(calls(host, 'fs.openFolderFile').some(c => c.args.path === 'Data/plugins/m1/plugin-1.5.0.otzplugin'));
+  await page.locator('#mirror-install-open').click();
+  await eventually(() => assert.deepEqual(calls(host, 'plugin.requestInstall').map(c => c.args), [{ local: true }]));
 });
 
 browserTest('a filtered site (HTTP 418) also falls back to the saved mirror', async open => {
@@ -286,14 +296,15 @@ browserTest('a plugin without an image never reaches for the website logo offlin
   assert.match(src, /^data:/);
 });
 
-for (const [name, result, expected] of [
-  ['blocked by safer mode', { success: true, data: false }, /ההתקנה בוטלה/],
+for (const [name, error, expected] of [
   ['the drive was disconnected', fail('error.not_found', 'folder no longer exists'), /לא נמצאה/],
   ['file access was revoked', fail('error.permission_denied', 'fs.user_files.read required'), /הרשאה/],
 ]) {
   browserTest(`a mirror install ${name} explains itself`, async open => {
-    const store = await open(offlineWithMirror({ requestResult: result }));
+    const store = await open(offlineWithMirror());
     await store.ready();
+    const gate = store.host.hold((method, args) => method === 'fs.openFolderFile' && args.path.endsWith('.otzplugin'));
+    gate.release(error);
     const button = card(store.page, 'Mirror One').locator('.install-btn');
     await button.click();
     await eventually(async () => assert.match(await button.innerText(), expected));
@@ -301,10 +312,147 @@ for (const [name, result, expected] of [
   });
 }
 
+browserTest('a local picker rejected by the host never claims installation success', async open => {
+  const store = await open(offlineWithMirror({ requestResult: { success: true, data: false } }));
+  await store.ready();
+  const button = card(store.page, 'Mirror One').locator('.install-btn');
+  await button.click();
+  await store.page.locator('#mirror-install-open').click();
+  await eventually(async () => assert.match(await button.innerText(), /לא ניתן לפתוח/));
+  assert.equal(await button.isDisabled(), false);
+  assert.equal(store.host.installed.length, 0);
+});
+
 browserTest('a filtered site with an unavailable mirror still offers the folder picker', async open => {
   const store = await open(offlineWithMirror({ offline: false, blocked: true, folderToken: 'dir-other' }));
   const { page } = store;
   await page.locator('#error:not(.hidden) .error-mirror').waitFor();
   assert.match(await page.locator('#error-body').innerText(), /לא נמצאה/);
   assert.equal(await page.locator('#error .error-retry').count(), 1);
+});
+
+browserTest('cancelling the store guidance never opens a native picker or claims success', async open => {
+  const store = await open(offlineWithMirror());
+  await store.ready();
+  const button = card(store.page, 'Mirror One').locator('.install-btn');
+  await button.click();
+  await store.page.locator('#mirror-install-dialog[open]').waitFor();
+  await store.page.locator('#mirror-install-close').click();
+  await eventually(async () => assert.equal(await button.isDisabled(), false));
+  assert.equal(calls(store.host, 'plugin.requestInstall').length, 0);
+  await store.saved();
+  assert.deepEqual(store.host.unsafeActions, []);
+});
+
+browserTest('native picker acknowledgement without the requested installed identity never marks success', async open => {
+  const store = await open(offlineWithMirror());
+  await store.ready();
+  await store.page.clock.install();
+  const button = card(store.page, 'Mirror One').locator('.install-btn');
+  await button.click();
+  await store.page.locator('#mirror-install-open').click();
+  await eventually(async () => assert.match(await button.innerText(), /ממתין להשלמת/));
+  // The picker lets the user choose any archive, and true is also returned
+  // when that native picker was cancelled. Neither acknowledges this card.
+  store.host.installed = [{ pluginId: 'other.plugin', name: 'Mirror One', version: '9.0.0' }];
+  await store.page.clock.fastForward(120001);
+  await eventually(async () => assert.match(await button.innerText(), /ההתקנה לא אומתה/));
+  assert.equal(await button.isDisabled(), false);
+  assert.equal(await card(store.page, 'Mirror One').locator('.open-btn').count(), 0);
+  assert.deepEqual(calls(store.host, 'plugin.requestInstall').map(c => c.args), [{ local: true }]);
+  assert.equal(store.host.eligible, false);
+  assert.deepEqual(store.host.unsafeActions, []);
+});
+
+browserTest('offline updates use manual instructions and never start the new-install-only picker or update-all', async open => {
+  const store = await open(offlineWithMirror({ installed: [{ pluginId: 'mirror.one', name: 'Mirror One', version: '1.0.0' }] }));
+  await store.ready();
+  await store.page.locator('#updates-backdrop:not(.hidden)').waitFor();
+  assert.equal(await store.page.locator('#update-all-btn').isVisible(), false);
+  await store.page.locator('#updates-list .update-btn').click();
+  await store.page.locator('#mirror-install-dialog[open]').waitFor();
+  assert.match(await store.page.locator('#mirror-install-info').innerText(), /כלים ותוספים.*התקן תוסף חדש/);
+  assert.match(await store.page.locator('#mirror-install-path').innerText(), /plugin-1\.5\.0\.otzplugin$/);
+  assert.equal(await store.page.locator('#mirror-install-open').isVisible(), false);
+  await store.page.locator('#mirror-install-close').click();
+  assert.equal(calls(store.host, 'plugin.requestInstall').length, 0);
+  assert.equal(calls(store.host, 'network.fetchStream').some(c => /install-token|install-result/.test(c.args.url)), false);
+});
+
+browserTest('a legacy mirror without a manifest identity cannot verify another same-named plugin', async open => {
+  const files = mirrorFiles('mirror/plugins');
+  const catalog = mirrorCatalog();
+  delete catalog.plugins[0].manifestId;
+  delete catalog.plugins[0].pluginUid;
+  files['mirror/plugins/catalog.json'] = JSON.stringify(catalog);
+  const store = await open(offlineWithMirror({ mirrorFiles: files }));
+  await store.ready();
+  await store.page.clock.install();
+  const button = card(store.page, 'Mirror One').locator('.install-btn');
+  await button.click();
+  await store.page.locator('#mirror-install-open').click();
+  await eventually(async () => assert.match(await button.innerText(), /ממתין להשלמת/));
+  store.host.installed = [{ pluginId: 'unrelated.same-name', name: 'Mirror One', version: '1.5.0' }];
+  // One ordinary poll first exercises the name-collision path; the final fast
+  // forward resolves the acknowledged picker without waiting two real minutes.
+  await store.page.clock.runFor(2001);
+  await eventually(() => assert.ok(calls(store.host, 'plugin.listInstalled').length >= 2));
+  assert.equal(await card(store.page, 'Mirror One').locator('.open-btn').count(), 0);
+  await store.page.clock.fastForward(120001);
+  await eventually(async () => assert.match(await button.innerText(), /ההתקנה לא אומתה/));
+  assert.equal(await card(store.page, 'Mirror One').locator('.open-btn').count(), 0);
+});
+
+for (const restriction of ['hasService', 'supportsDirectInstall']) {
+  browserTest(`offline packages with ${restriction} require the manual host installation route`, async open => {
+    const files = mirrorFiles('mirror/plugins');
+    const catalog = mirrorCatalog();
+    catalog.plugins[0][restriction] = restriction === 'hasService';
+    files['mirror/plugins/catalog.json'] = JSON.stringify(catalog);
+    const store = await open(offlineWithMirror({ mirrorFiles: files }));
+    await store.ready();
+    await card(store.page, 'Mirror One').locator('.install-btn').click();
+    await store.page.locator('#mirror-install-dialog[open]').waitFor();
+    assert.equal(await store.page.locator('#mirror-install-open').isVisible(), false);
+    assert.match(await store.page.locator('#mirror-install-info').innerText(), /כלים ותוספים/);
+    await store.page.locator('#mirror-install-close').click();
+    assert.equal(calls(store.host, 'plugin.requestInstall').length, 0);
+  });
+}
+
+browserTest('a missing archive is reported before asking the user to pick a file', async open => {
+  const store = await open(offlineWithMirror());
+  await store.ready();
+  delete store.host.mirrorFiles['OtzariaData/mirror/plugins/files/m1/plugin-1.5.0.otzplugin'];
+  const button = card(store.page, 'Mirror One').locator('.install-btn');
+  await button.click();
+  await eventually(async () => assert.match(await button.innerText(), /קובץ התוסף לא נמצא/));
+  assert.equal(calls(store.host, 'plugin.requestInstall').length, 0);
+  assert.equal(await store.page.locator('#mirror-install-dialog').isVisible(), false);
+});
+
+browserTest('a blocked catalogue reaches the mirror without waiting for the optional home request', async open => {
+  let homeGate;
+  const store = await open(offlineWithMirror({ offline: false, blocked: true, prepare(host) {
+    homeGate = host.hold((method, args) => method === 'network.fetchStream' && args.url.includes('/store-home'));
+  } }));
+  await store.ready();
+  assert.ok(homeGate.seen);
+  await store.page.locator('#mirror-banner:not(.hidden)').waitFor();
+  homeGate.release();
+});
+
+browserTest('a source changed during restore-state protection cannot dispatch a stale mirror install', async open => {
+  const store = await open(offlineWithMirror());
+  await store.saved();
+  const gate = store.host.hold((method, args) => method === 'plugin.setRestoreState' && args.state === null);
+  await card(store.page, 'Mirror One').locator('.install-btn').click();
+  await eventually(() => assert.ok(gate.seen));
+  store.host.offline = false;
+  await store.page.locator('#refresh-btn').click();
+  await eventually(async () => assert.equal(await store.page.locator('#mirror-banner').isVisible(), false));
+  gate.release();
+  await store.saved();
+  assert.equal(calls(store.host, 'plugin.requestInstall').length, 0);
+  assert.equal(await store.page.locator('#mirror-install-dialog').isVisible(), false);
 });

@@ -13,8 +13,6 @@
   "permissions": [
     "network.access",
     "plugin.open_other",
-    "plugin.storage.read",
-    "plugin.storage.write",
     "app.run_on_startup",
     "app.startup_contributions",
     "events.subscribe:settings.changed",

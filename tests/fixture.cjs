@@ -12,6 +12,7 @@ const copy = value => JSON.parse(JSON.stringify(value));
 const response = (data, status = 200) => ({ status, ok: status === 200, body: JSON.stringify(data), headers: {} });
 const fail = (code, message) => ({ success: false, error: { code, message } });
 const MIRROR_KEY = 'otzaria_store_offline_mirror';
+const HIDE_INSTALLED_KEY = 'otzaria_store_hide_installed';
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 function catalog() {
@@ -68,11 +69,19 @@ async function startBrowser() {
     } catch (error) { res.writeHead(500).end(String(error)); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
-    args: ['--disable-dev-shm-usage'],
-  });
+  let browser;
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+      args: ['--disable-dev-shm-usage'],
+    });
+  } catch (error) {
+    // A missing browser must fail immediately, not leave the test HTTP server
+    // alive until the CI job times out.
+    await new Promise(resolve => server.close(resolve));
+    throw error;
+  }
   return {
     browser,
     url: `http://127.0.0.1:${server.address().port}/`,
@@ -128,13 +137,19 @@ async function openStore(runtime, options = {}) {
       case 'app.getTheme': return ok({});
       case 'app.getLocale': return ok({ language: 'he', locale: 'he-IL', textDirection: 'rtl' });
       case 'app.getInfo': return ok({ version: '0.9.98.1', platform: 'linux' });
-      case 'storage.get': return ok(args.key in host.storage ? host.storage[args.key] : host.preference);
+      case 'storage.get': return ok(args.key in host.storage ? host.storage[args.key]
+        : args.key === HIDE_INSTALLED_KEY ? host.preference : null);
       case 'storage.set':
-        if (args.key === MIRROR_KEY) host.storage[args.key] = args.value;
-        else host.preference = args.value;
+        if (args.value == null) return fail('error.invalid_params', 'value required');
+        host.storage[args.key] = args.value;
+        if (args.key === HIDE_INSTALLED_KEY) host.preference = args.value;
+        return ok(true);
+      case 'storage.remove':
+        delete host.storage[args.key];
         return ok(true);
       case 'fs.pickUserFolder': return ok(host.pickResult);
       case 'fs.revokeFolder': return ok(true);
+      case 'fs.revokeFile': return ok(true);
       case 'fs.openFolderFile': {
         if (args.folderToken !== host.folderToken) return fail('error.not_found', 'unknown folder token');
         if (!(args.path in host.mirrorFiles)) return fail('error.not_found', 'file not found');
@@ -145,9 +160,17 @@ async function openStore(runtime, options = {}) {
       case 'plugin.openOther': return ok(true);
       case 'plugin.requestInstall':
         if (host.requestThrows) throw new Error('Fixture transport lost');
-        if (args.folderToken !== undefined) {
-          if (args.folderToken !== host.folderToken) return fail('error.not_found', 'unknown folder token');
-          if (!(args.path in host.mirrorFiles)) return fail('error.not_found', 'file not found');
+        // Match the real host contract: a local install opens its own picker.
+        // It never accepts an archive path or a folder capability from a plugin.
+        if ('local' in args) {
+          if (args.local !== true || Object.keys(args).length !== 1) {
+            return fail('error.invalid_params', 'expected only local: true');
+          }
+          if (host.localInstallSupported === false) return fail('error.invalid_params', 'url required');
+        } else if (args.folderToken != null || args.path != null) {
+          return fail('error.invalid_params', 'file paths are unsupported');
+        } else if (typeof args.url !== 'string') {
+          return fail('error.invalid_params', 'url required');
         }
         return host.requestResult;
       case 'plugin.setRestoreState': {
