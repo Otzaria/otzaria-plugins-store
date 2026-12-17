@@ -115,7 +115,7 @@ browserTest('restores before initial saves and does not let late preferences or 
   const restored = state({ view: { type: 'all' }, search: 'book', hideInstalled: false, sort: 'newest' });
   const store = await open({ restore: restored, preference: true, prepare(host) {
     localeGate = host.hold(method => method === 'app.getLocale');
-    preferenceGate = host.hold(method => method === 'storage.get');
+    preferenceGate = host.hold((method, args) => method === 'storage.get' && args.key === 'otzaria_store_hide_installed');
   } });
   await eventually(() => assert.ok(localeGate.seen));
   await store.page.evaluate(() => window.dispatchEvent(new CustomEvent('settings.changed', {
@@ -152,7 +152,9 @@ browserTest('ordinary boot uses persistent preference while a user edit wins a l
   assert.equal(await ordinary.page.locator('#hide-installed').isChecked(), true);
 
   let gate;
-  const edited = await open({ preference: true, prepare(host) { gate = host.hold(method => method === 'storage.get'); } });
+  const edited = await open({ preference: true, prepare(host) {
+    gate = host.hold((method, args) => method === 'storage.get' && args.key === 'otzaria_store_hide_installed');
+  } });
   await eventually(() => assert.ok(gate.seen));
   await edited.page.locator('#hide-installed-wrap').click();
   await edited.page.locator('#hide-installed-wrap').click();
