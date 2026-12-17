@@ -384,7 +384,7 @@
       #cats-bar { flex-wrap: wrap; overflow-x: visible; }
     }
 
-    /* ── לשוניות "הרחבות לאוצריא" / "תוספים עצמאיים" — Segmented control כמו
+    /* ── לשוניות "תוספים" / "הרחבות" — Segmented control כמו
        AppSegmentedControl של אוצריא: מסגרת outline, הנבחר במשטח הטונלי. הפס מחוץ
        לאזור הגלילה, כדי שהלשונית הפעילה תיראה תמיד. ── */
     #section-bar { padding: 12px 20px 0; flex-shrink: 0; }
@@ -1156,8 +1156,8 @@
 <!-- הלשוניות מוצגות רק מול שרת שמסמן תוספים מאומתים (isVerified) -->
 <div id="section-bar" class="hidden">
   <div class="segmented" role="tablist" data-t-aria-label="סוג התוספים" aria-label="סוג התוספים">
-    <button class="segment" type="button" role="tab" id="section-tab-verified" data-section="verified" aria-selected="true" tabindex="0" data-t="הרחבות לאוצריא">הרחבות לאוצריא</button>
-    <button class="segment" type="button" role="tab" id="section-tab-independent" data-section="independent" aria-selected="false" tabindex="-1" data-t="תוספים עצמאיים">תוספים עצמאיים</button>
+    <button class="segment" type="button" role="tab" id="section-tab-verified" data-section="verified" aria-selected="true" tabindex="0" data-t="תוספים">תוספים</button>
+    <button class="segment" type="button" role="tab" id="section-tab-independent" data-section="independent" aria-selected="false" tabindex="-1" data-t="הרחבות">הרחבות</button>
   </div>
 </div>
 
@@ -1337,7 +1337,7 @@
   let restoredInstance = false;
   let preferenceChanged = false;
   let initialSettingsReady = false;
-  // הלשונית הפעילה: 'verified' ("הרחבות לאוצריא", ברירת המחדל) | 'independent'
+  // הלשונית הפעילה: 'verified' ("תוספים", ברירת המחדל) | 'independent'
   let activeSection = 'verified';
 
   // סוויץ' "הסתר מותקנים" — הבחירה נשמרת בין הפעלות. localStorage לא תמיד
@@ -1965,13 +1965,13 @@
     return compareVersions(p.version, inst.version) > 0 ? 'update' : 'installed';
   }
 
-  // ── לשוניות: "הרחבות לאוצריא" (מאומתים) מול "תוספים עצמאיים" ──────
+  // ── לשוניות: "תוספים" (מאומתים) מול "הרחבות" (לא מאומתים) ──────
   // האתר הוא מקור האמת (isVerified / aiTorahContent), לא המניפסט של התוסף. שרת
   // ותיק בלי השדות — אין לשוניות ואין נקודות, והחנות כמו קודם. כשהשדות קיימים,
-  // תוסף בלי isVerified === true הוא "עצמאי". הסינון בצד הלקוח גם מול שרת חדש.
+  // תוסף בלי isVerified === true הוא "הרחבה". הסינון בצד הלקוח גם מול שרת חדש.
   const SECTIONS = ['verified', 'independent'];
-  const SECTION_TITLES = { verified: 'הרחבות לאוצריא', independent: 'תוספים עצמאיים' };
-  const INDEPENDENT_NOTICE = 'תוספים אלה אינם חלק מאוצריא: הם פותחו בידי מפתחים עצמאיים, והאחריות עליהם מוטלת על מפתחיהם. התקנת תוספים רבים עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.';
+  const SECTION_TITLES = { verified: 'תוספים', independent: 'הרחבות' };
+  const INDEPENDENT_NOTICE = 'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.';
   const TRUST_LABELS = { verified: 'אומת ואושר על ידי אוצריא', ai: 'תוכן תורני שנכתב בבינה מלאכותית ולא אומת' };
 
   let sectionsMemo = { list: null, enabled: false };
@@ -2273,8 +2273,8 @@
     const sectionEmpty = sectionsEnabled() && !sectionPlugins().length;
     const verified = activeSection === 'verified';
     const texts = !sectionEmpty ? ['לא נמצאו תוספים', 'נסו לשנות את החיפוש או את הסינון.']
-      : verified ? ['עדיין אין הרחבות מאומתות', 'צוות אוצריא עדיין לא אישר תוספים לרשימה זו.']
-      : ['אין תוספים עצמאיים', ''];
+      : verified ? ['עדיין אין תוספים מאומתים', 'צוות אוצריא עדיין לא אישר תוספים לרשימה זו.']
+      : ['אין הרחבות', ''];
     ['empty-title', 'empty-desc'].forEach((id, i) => {
       const el = document.getElementById(id);
       el.dataset.t = texts[i];

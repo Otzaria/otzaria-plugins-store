@@ -22,7 +22,7 @@ function browserTest(name, body) {
 
 const GREEN = 'אומת ואושר על ידי אוצריא';
 const RED = 'תוכן תורני שנכתב בבינה מלאכותית ולא אומת';
-const NOTICE = 'תוספים אלה אינם חלק מאוצריא: הם פותחו בידי מפתחים עצמאיים, והאחריות עליהם מוטלת על מפתחיהם. התקנת תוספים רבים עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.';
+const NOTICE = 'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.';
 
 // p1–p6 verified; every third plugin declares AI-written Torah content.
 // p1 and p4 are verified + AI (green only), p7, p10, … are independent + AI (red).
@@ -76,7 +76,7 @@ browserTest('verified tab is first and selected by default, shows only verified 
   const store = await open(newServer());
   await store.ready();
   const tabs = store.page.locator('#section-bar [role="tab"]');
-  assert.deepEqual(await tabs.allTextContents(), ['הרחבות לאוצריא', 'תוספים עצמאיים']);
+  assert.deepEqual(await tabs.allTextContents(), ['תוספים', 'הרחבות']);
   assert.equal(await store.page.locator('#section-bar [role="tablist"]').count(), 1);
   assert.equal(await selectedTab(store.page), 'verified');
   // The catalogue is always fetched whole (updates need every plugin); only the home is per tab.
@@ -205,7 +205,7 @@ browserTest('search stays within the tab and offers the matches from the other t
   await eventually(async () => assert.match(await store.page.locator('#view-title').innerText(), /אין תוצאות עבור/));
   assert.equal(await store.page.locator('#grid .card').count(), 0);
   const hint = store.page.locator('.section-hint');
-  assert.match(await hint.innerText(), /10 תוצאות ב„תוספים עצמאיים"/);
+  assert.match(await hint.innerText(), /10 תוצאות ב„הרחבות"/);
   await hint.click();
   assert.equal(await selectedTab(store.page), 'independent');
   await eventually(async () => assert.equal(await store.page.locator('#grid .card').count(), 10));
@@ -219,7 +219,7 @@ browserTest('an empty verified tab explains itself and leads to the independent 
   await store.page.locator('#refresh-btn:not(.spinning)').waitFor();
   assert.equal(await selectedTab(store.page), 'verified');
   assert.equal(await store.page.locator('#empty').isVisible(), true);
-  assert.equal(await store.page.locator('#empty-title').innerText(), 'עדיין אין הרחבות מאומתות');
+  assert.equal(await store.page.locator('#empty-title').innerText(), 'עדיין אין תוספים מאומתים');
   await store.page.locator('#empty-action').click();
   assert.equal(await selectedTab(store.page), 'independent');
   // The verified tab fell back to the list only because it had no home; this tab has one.
@@ -270,11 +270,11 @@ browserTest('English locale translates tabs, notice and dot labels', async open 
     detail: { key: 'key-settings-language', newValue: 'en' },
   })));
   await eventually(async () => assert.equal(await store.page.locator('html').getAttribute('lang'), 'en'));
-  assert.deepEqual(await store.page.locator('#section-bar [role="tab"]').allTextContents(), ['Otzaria extensions', 'Independent plugins']);
+  assert.deepEqual(await store.page.locator('#section-bar [role="tab"]').allTextContents(), ['Plugins', 'Extensions']);
   assert.equal(await store.page.locator('#section-bar [role="tablist"]').getAttribute('aria-label'), 'Plugin type');
   assert.equal(await dots(store.page, 'is-verified').first().getAttribute('title'), 'Verified and approved by Otzaria');
   await store.page.locator('#section-tab-independent').click();
-  assert.match(await store.page.locator('.section-notice').innerText(), /^These plugins are not part of Otzaria/);
+  assert.match(await store.page.locator('.section-notice').innerText(), /^These extensions are not part of Otzaria/);
   await store.page.locator('.cat-chip[data-key="all"]').click();
   assert.equal(await dots(store.page, 'is-ai').first().getAttribute('aria-label'), 'Torah content written by AI and not verified');
 });
