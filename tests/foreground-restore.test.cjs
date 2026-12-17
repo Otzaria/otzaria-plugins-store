@@ -52,7 +52,7 @@ browserTest('recreates home and category with scroll from only bounded view stat
   await first.saved(saved => saved.view.slug === 'reading');
   const snapshot = await scrollTo(first, 600);
   assert.ok(Buffer.byteLength(JSON.stringify(snapshot)) < 8192);
-  assert.deepEqual(Object.keys(snapshot).sort(), ['detailId', 'hideInstalled', 'scrollTop', 'search', 'sort', 'status', 'tag', 'version', 'view']);
+  assert.deepEqual(Object.keys(snapshot).sort(), ['detailId', 'hideInstalled', 'scrollTop', 'search', 'section', 'sort', 'status', 'tag', 'version', 'view']);
 
   const recreated = await open({ restore: snapshot, preference: true, localPreference: true });
   await recreated.saved(saved => saved.view.slug === 'reading' && saved.scrollTop >= 598);
