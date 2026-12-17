@@ -50,6 +50,8 @@
       --color-on-warning-container: #7a5010;
       --color-success-container: #e8f0e0;
       --color-on-success-container: #3a6020;
+      /* נקודת "אומת ואושר על ידי אוצריא"; האדומה (תוכן תורני מבינה מלאכותית) היא error של ה-theme */
+      --color-trust-verified: #2e7d32;
 
       /* נגזרים — שכבות מצב של M3 (ריחוף = 8% מצבע התוכן מעל המשטח), החשכה וצללים.
          מחושבים מתוך התפקידים שלמעלה, ולכן מתעדכנים לבד עם ה-theme. */
@@ -92,6 +94,7 @@
       --color-on-warning-container: #e0bd66;
       --color-success-container: #21311f;
       --color-on-success-container: #a3cf86;
+      --color-trust-verified: #7cc47f;
     }
 
     /* פס הכותרת קבוע והתוכן הוא שגולל — לכן העמוד עצמו אינו גולל כלל */
@@ -380,6 +383,89 @@
     @media (min-width: 700px) {
       #cats-bar { flex-wrap: wrap; overflow-x: visible; }
     }
+
+    /* ── לשוניות "תוספים" / "הרחבות" — Segmented control כמו
+       AppSegmentedControl של אוצריא: מסגרת outline, הנבחר במשטח הטונלי. הפס מחוץ
+       לאזור הגלילה, כדי שהלשונית הפעילה תיראה תמיד. ── */
+    #section-bar { padding: 12px 20px 0; flex-shrink: 0; }
+    .segmented {
+      display: inline-flex;
+      max-width: 100%;
+      border: 1px solid var(--color-outline);
+      border-radius: var(--radius-8);
+      overflow: hidden;
+    }
+    .segment {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 40px;
+      padding: 0 16px;
+      border: none;
+      background: var(--color-surface);
+      color: var(--color-on-surface);
+      font-size: var(--fs-14);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background-color var(--motion), color var(--motion);
+    }
+    .segment + .segment { border-inline-start: 1px solid var(--color-outline); }
+    .segment:hover { background: var(--color-surface-hover); }
+    .segment[aria-selected="true"] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
+    .segment:focus-visible { outline-offset: -3px; }
+
+    /* פתיח הלשונית: תת-כותרת / ההודעה הקבועה, ומקרא הנקודות */
+    #section-intro { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; }
+    .section-sub { font-size: var(--fs-14); color: var(--color-on-surface-variant); }
+    .section-notice {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 16px;
+      border-radius: var(--radius-8);
+      background: var(--color-warning-container);
+      color: var(--color-on-warning-container);
+      font-size: var(--fs-13);
+      line-height: 1.6;
+    }
+    .section-notice svg { width: 20px; height: 20px; margin-top: 1px; }
+    .trust-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      list-style: none;
+      font-size: var(--fs-13);
+      color: var(--color-on-surface-variant);
+    }
+    .trust-legend li { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* נקודת סימון ליד שם התוסף. בכרטיס היא מעל ה-::after של כפתור השם, כדי שה-title יוצג */
+    .trust-dot {
+      position: relative;
+      z-index: 1;
+      display: inline-block;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex: none;
+      vertical-align: middle;
+    }
+    .card-title-text .trust-dot { margin-inline-end: 6px; margin-top: -2px; }
+    .trust-dot.is-verified { background: var(--color-trust-verified); }
+    .trust-dot.is-ai { background: var(--color-error); }
+    .detail-trust-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin-top: 16px;
+      max-width: 72ch;
+      font-size: var(--fs-13);
+      line-height: 1.6;
+      color: var(--color-on-surface-variant);
+    }
+    .detail-trust-note svg { width: 18px; height: 18px; margin-top: 2px; }
+    #empty-action { margin-top: 22px; }
+    .section-hint { margin-top: 6px; margin-inline-start: -12px; }
 
     /* ── תגיות ── */
     #tags-wrap { padding: 12px 20px 0; }
@@ -1054,7 +1140,7 @@
     /* בלי תנועה למי שביקש זאת — השלד סטטי, החלונות נפתחים בלי אנימציה */
     @media (prefers-reduced-motion: reduce) {
       .skeleton, #updates-backdrop, #updates-modal, #lightbox, #new-toast { animation: none; }
-      .card, .chip, .btn, .icon-btn, .field, .card-title, .switch-wrap .switch,
+      .card, .chip, .segment, .btn, .icon-btn, .field, .card-title, .switch-wrap .switch,
       .switch-wrap .switch::after { transition: none; }
     }
   </style>
@@ -1067,10 +1153,18 @@
   <span id="plugin-count"></span>
   <button id="refresh-btn" class="icon-btn" type="button" data-t-title="רענן רשימה" title="רענן רשימה" data-t-aria-label="רענן רשימה" aria-label="רענן רשימה"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
 </header>
+<!-- הלשוניות מוצגות רק מול שרת שמסמן תוספים מאומתים (isVerified) -->
+<div id="section-bar" class="hidden">
+  <div class="segmented" role="tablist" data-t-aria-label="סוג התוספים" aria-label="סוג התוספים">
+    <button class="segment" type="button" role="tab" id="section-tab-verified" data-section="verified" aria-selected="true" tabindex="0" data-t="תוספים">תוספים</button>
+    <button class="segment" type="button" role="tab" id="section-tab-independent" data-section="independent" aria-selected="false" tabindex="-1" data-t="הרחבות">הרחבות</button>
+  </div>
+</div>
 
 <main class="app-content" id="app-content">
 
 <div id="filters">
+  <div id="section-intro" class="hidden"></div>
   <div class="search-field">
     <svg class="field-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
     <input id="search" class="field" type="search" autofocus data-t-placeholder="חיפוש לפי שם, תיאור או תגית..." placeholder="חיפוש לפי שם, תיאור או תגית..." data-t-aria-label="חיפוש תוספים" aria-label="חיפוש תוספים">
@@ -1130,8 +1224,9 @@
 <div id="grid" class="hidden"></div>
 <div id="empty" class="state-card hidden" role="status">
   <span class="state-icon"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 0 0 9.5 3C6.08 3 3.28 5.64 3.03 9h2.02C5.3 6.75 7.18 5 9.5 5 11.99 5 14 7.01 14 9.5S11.99 14 9.5 14c-.17 0-.33-.03-.5-.05v2.02c.17.02.33.03.5.03 1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5z"/><path d="M6.47 10.82 4 13.29l-2.47-2.47-.71.71L3.29 14 .82 16.47l.71.71L4 14.71l2.47 2.47.71-.71L4.71 14l2.47-2.47z"/></svg></span>
-  <p class="state-title" data-t="לא נמצאו תוספים">לא נמצאו תוספים</p>
-  <p class="state-desc" data-t="נסו לשנות את החיפוש או את הסינון.">נסו לשנות את החיפוש או את הסינון.</p>
+  <p class="state-title" id="empty-title" data-t="לא נמצאו תוספים">לא נמצאו תוספים</p>
+  <p class="state-desc" id="empty-desc" data-t="נסו לשנות את החיפוש או את הסינון.">נסו לשנות את החיפוש או את הסינון.</p>
+  <button class="btn btn-md btn-tonal hidden" id="empty-action" type="button"></button>
 </div>
 
 <div id="detail-page" class="hidden"></div>
@@ -1242,6 +1337,8 @@
   let restoredInstance = false;
   let preferenceChanged = false;
   let initialSettingsReady = false;
+  // הלשונית הפעילה: 'verified' ("תוספים", ברירת המחדל) | 'independent'
+  let activeSection = 'verified';
 
   // סוויץ' "הסתר מותקנים" — הבחירה נשמרת בין הפעלות. localStorage לא תמיד
   // שורד סגירה של ה-webview, לכן שומרים גם דרך אחסון התוסף של ה-SDK
@@ -1264,6 +1361,7 @@
       sort: document.getElementById('sort-select').value,
       detailId,
       scrollTop: pendingScroll === null ? content.scrollTop : pendingScroll,
+      section: activeSection,
     }),
   );
 
@@ -1277,6 +1375,7 @@
     hideInstalled = state.hideInstalled;
     detailId = state.detailId;
     pendingScroll = state.scrollTop;
+    activeSection = state.section;
     document.getElementById('search').value = searchQuery;
     document.getElementById('hide-installed').checked = hideInstalled;
     document.getElementById('status-filter').value = state.status;
@@ -1295,7 +1394,8 @@
         if (!searchQuery && !detailId) pendingScroll = 0;
       }
     }
-    if (currentView.type === 'home' && !hasCuratedHome()) currentView = { type: 'all' };
+    // דף הבית של הלשונית טרם נטען — ההחלטה נדחית ל-renderCurrentView
+    if (currentView.type === 'home' && !sectionHomePending() && !hasCuratedHome()) currentView = { type: 'all' };
     if (activeTag !== 'all' && !allPlugins.some(p => (p.tags || []).includes(activeTag))) activeTag = 'all';
     if (detailId !== null && !allPlugins.some(p => String(p.id) === detailId)) {
       detailId = null;
@@ -1865,18 +1965,153 @@
     return compareVersions(p.version, inst.version) > 0 ? 'update' : 'installed';
   }
 
+  // ── לשוניות: "תוספים" (מאומתים) מול "הרחבות" (לא מאומתים) ──────
+  // האתר הוא מקור האמת (isVerified / aiTorahContent), לא המניפסט של התוסף. שרת
+  // ותיק בלי השדות — אין לשוניות ואין נקודות, והחנות כמו קודם. כשהשדות קיימים,
+  // תוסף בלי isVerified === true הוא "הרחבה". הסינון בצד הלקוח גם מול שרת חדש.
+  const SECTIONS = ['verified', 'independent'];
+  const SECTION_TITLES = { verified: 'תוספים', independent: 'הרחבות' };
+  const INDEPENDENT_NOTICE = 'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.';
+  const TRUST_LABELS = { verified: 'אומת ואושר על ידי אוצריא', ai: 'תוכן תורני שנכתב בבינה מלאכותית ולא אומת' };
+
+  let sectionsMemo = { list: null, enabled: false };
+  function sectionsEnabled() {
+    if (sectionsMemo.list !== allPlugins) {
+      sectionsMemo = { list: allPlugins, enabled: allPlugins.some(p => typeof p.isVerified === 'boolean') };
+    }
+    return sectionsMemo.enabled;
+  }
+  const sectionOf = p => (p.isVerified === true ? 'verified' : 'independent');
+  const inSection = (p, section = activeSection) => !sectionsEnabled() || sectionOf(p) === section;
+  const sectionPlugins = (section = activeSection) => allPlugins.filter(p => inSection(p, section));
+  const otherSection = () => (activeSection === 'verified' ? 'independent' : 'verified');
+
+  // 'verified' (ירוקה) | 'ai' (אדומה) | null. מאומת גובר: תוסף מאומת מקבל ירוקה בלבד.
+  function trustMarkOf(p) {
+    if (!sectionsEnabled()) return null;
+    if (p.isVerified === true) return 'verified';
+    return p.aiTorahContent === true ? 'ai' : null;
+  }
+
+  // decorative — כשהתווית כתובה בטקסט שלצד הנקודה (מקרא, תג בדף הפרטים)
+  function trustDotHtml(mark, decorative) {
+    if (!mark) return '';
+    const cls = mark === 'verified' ? 'is-verified' : 'is-ai';
+    if (decorative) return `<span class="trust-dot ${cls}" aria-hidden="true"></span>`;
+    const label = esc(t(TRUST_LABELS[mark]));
+    return `<span class="trust-dot ${cls}" role="img" aria-label="${label}" title="${label}"></span>`;
+  }
+
+  // דף הבית של כל לשונית — store-home?section=… נותן שורות ומונים של הלשונית בלבד.
+  // נטען בפעם הראשונה שהלשונית מוצגת אחרי כל רענון; עד אז, וגם כשנכשל, משמש
+  // דף הבית הכללי (toCatalogList מסנן אותו ממילא לפי הלשונית).
+  let sectionHomes = { base: null, map: new Map() };
+  let homeFallbackView = null;   // מעבר אוטומטי ל"כל התוספים" כי ללשונית אין דף בית
+
+  function sectionHomeEntry(section = activeSection) {
+    if (sectionHomes.base !== storeHome) sectionHomes = { base: storeHome, map: new Map() };
+    return sectionHomes.map.get(section);
+  }
+
+  function sectionHomePending() {
+    if (!sectionsEnabled() || !storeHome) return false;
+    const entry = sectionHomeEntry();
+    return !entry || !entry.done;
+  }
+
+  function loadSectionHome(section = activeSection) {
+    let entry = sectionHomeEntry(section);
+    if (!entry) {
+      entry = { done: false, data: null };
+      entry.promise = apiFetch(withAppVersion(`${BASE}/api/plugins/store-home?section=${section}`))
+        .then(res => {
+          const data = res.status === 200 ? JSON.parse(res.body) : null;
+          if (data && Array.isArray(data.categories)) entry.data = data;
+        })
+        .catch(() => { /* נשארים עם דף הבית הכללי */ })
+        .then(() => { entry.done = true; });
+      sectionHomes.map.set(section, entry);
+    }
+    return entry.promise;
+  }
+
+  function homeData() {
+    if (!sectionsEnabled() || !storeHome) return storeHome;
+    const entry = sectionHomeEntry();
+    return (entry && entry.data) || storeHome;
+  }
+
+  // המונים בדף הבית הכללי סופרים את שתי הלשוניות יחד
+  const homeCountsExact = () => !sectionsEnabled() || homeData() !== storeHome;
+
+  function totalCount() {
+    return sectionsEnabled() ? sectionPlugins().length : (storeHome.totalPublicPlugins || allPlugins.length);
+  }
+
+  function selectSection(section) {
+    if (!SECTIONS.includes(section) || section === activeSection) return;
+    activeSection = section;
+    if (currentView === homeFallbackView) currentView = { type: 'home' };
+    initTags();
+    initCatsBar();
+    renderCurrentView();
+  }
+
+  // הלשוניות, ופתיח הלשונית: תת-כותרת או ההודעה הקבועה, ומקרא לנקודות שמופיעות בה
+  function updateSectionUi() {
+    const enabled = sectionsEnabled();
+    document.getElementById('section-bar').classList.toggle('hidden', !enabled);
+    sectionTabs.forEach(tab => {
+      const selected = tab.dataset.section === activeSection;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    const intro = document.getElementById('section-intro');
+    intro.classList.toggle('hidden', !enabled);
+    if (!enabled) { intro.innerHTML = ''; return; }
+    const mark = activeSection === 'verified' ? 'verified' : 'ai';
+    const legend = sectionPlugins().some(p => trustMarkOf(p) === mark)
+      ? `<ul class="trust-legend" aria-label="${esc(t('מקרא'))}"><li>${trustDotHtml(mark, true)}${esc(t(TRUST_LABELS[mark]))}</li></ul>`
+      : '';
+    intro.innerHTML = activeSection === 'verified'
+      ? `<p class="section-sub">${esc(t('תוספים שצוות אוצריא בדק ואישר.'))}</p>${legend}`
+      : `<div class="section-notice" role="note">${INFO_ICON}<div>${esc(t(INDEPENDENT_NOTICE))}</div></div>${legend}`;
+  }
+
+  const sectionTabs = [...document.querySelectorAll('#section-bar [role="tab"]')];
+  sectionTabs.forEach(tab => tab.addEventListener('click', () => selectSection(tab.dataset.section)));
+  // ניווט מקלדת לפי WAI-ARIA tabs: חצים (לפי כיוון העמוד), Home/End; הבחירה מיידית
+  document.querySelector('#section-bar [role="tablist"]').addEventListener('keydown', (e) => {
+    const index = sectionTabs.indexOf(document.activeElement);
+    if (index < 0) return;
+    const step = document.documentElement.dir === 'rtl' ? -1 : 1;
+    let next;
+    if (e.key === 'ArrowRight') next = index + step;
+    else if (e.key === 'ArrowLeft') next = index - step;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = sectionTabs.length - 1;
+    else return;
+    e.preventDefault();
+    const tab = sectionTabs[(next + sectionTabs.length) % sectionTabs.length];
+    tab.focus();
+    selectSection(tab.dataset.section);
+  });
+
   // ממפה רשימת תוספים מה-API (נבחרים/קטגוריה/חיפוש) לעצמים מהקטלוג המקומי —
   // כך נשמרים סינון התאימות (toEffectivePlugin) והסדר, ומוחל סוויץ' "הסתר מותקנים".
-  function toCatalogList(list) {
+  // ברירת המחדל — רק התוספים של הלשונית הפעילה.
+  function toCatalogList(list, { allSections = false } = {}) {
     const byId = new Map(allPlugins.map(p => [p.id, p]));
-    return applyInstalledFilter((list || []).map(x => byId.get(x.id)).filter(Boolean));
+    return applyInstalledFilter((list || []).map(x => byId.get(x.id))
+      .filter(p => p && (allSections || inSection(p))));
   }
 
   // יש מה להציג בדף הבית האצור? (נבחרים או שורת קטגוריה עם תוכן בפועל)
   function hasCuratedHome() {
-    if (!storeHome) return false;
-    if (toCatalogList(storeHome.featured).length) return true;
-    return (storeHome.categories || []).some(c => c.showOnHome && toCatalogList(c.plugins).length);
+    const home = homeData();
+    if (!home) return false;
+    if (toCatalogList(home.featured).length) return true;
+    return (home.categories || []).some(c => c.showOnHome && toCatalogList(c.plugins).length);
   }
 
   function clearSearch() {
@@ -1907,7 +2142,10 @@
   function initCatsBar() {
     const bar = document.getElementById('cats-bar');
     bar.innerHTML = '';
-    const cats = storeHome ? (storeHome.categories || []) : [];
+    const home = homeData();
+    const exact = homeCountsExact();
+    // בלשונית — בלי קטגוריות ריקות; כשהמונים אינם של הלשונית, בלי מונים
+    const cats = home ? (home.categories || []).filter(c => !sectionsEnabled() || !exact || c.pluginCount > 0) : [];
     if (!cats.length) { hide('cats-bar'); return; }
 
     if (hasCuratedHome()) {
@@ -1928,14 +2166,14 @@
         clearSearch();
         currentView = { type: 'category', slug: c.slug, name: c.name };
         renderCurrentView();
-      }, c.pluginCount));
+      }, exact ? c.pluginCount : undefined));
     });
     // "כל התוספים" — מוצא אחרון, בסוף השורה
     bar.appendChild(makeCatChip(t('כל התוספים'), 'all', () => {
       clearSearch();
       currentView = { type: 'all' };
       renderCurrentView();
-    }, storeHome.totalPublicPlugins || allPlugins.length));
+    }, totalCount()));
     show('cats-bar');
   }
 
@@ -1965,11 +2203,22 @@
       if (plugin) return showDetail(plugin, { preserve: true });
       detailId = null;
     }
+    updateSectionUi();
+    if (sectionHomePending()) {
+      hide('home'); hide('grid'); hide('empty'); hide('view-title'); hide('tags-wrap');
+      show('loading');
+      await loadSectionHome();
+      if (seq !== renderSeq) return;
+      initCatsBar();
+    }
+    if (sectionsEnabled() && currentView.type === 'home' && !hasCuratedHome()) {
+      currentView = homeFallbackView = { type: 'all' };
+    }
     hide('detail-page');
     hide('loading'); hide('error');
     show('filters');
-    document.getElementById('plugin-count').textContent = t('{n} תוספים', { n: allPlugins.length });
-    if (storeHome && (storeHome.categories || []).length) show('cats-bar'); else hide('cats-bar');
+    document.getElementById('plugin-count').textContent = t('{n} תוספים', { n: sectionPlugins().length });
+    if (document.getElementById('cats-bar').children.length) show('cats-bar'); else hide('cats-bar');
     updateCatsBarActive();
 
     if (searchQuery) {
@@ -2014,17 +2263,38 @@
   function fillGrid(list) {
     const grid = document.getElementById('grid');
     grid.innerHTML = '';
-    if (!list.length) { show('empty'); hide('grid'); return; }
+    if (!list.length) { setEmptyState(); show('empty'); hide('grid'); return; }
     hide('empty'); show('grid');
     sortList(list).forEach(p => grid.appendChild(makeCard(p)));
   }
+
+  // מצב ריק: לשונית שאין בה תוספים כלל מקבלת הסבר וכפתור ללשונית השנייה
+  function setEmptyState() {
+    const sectionEmpty = sectionsEnabled() && !sectionPlugins().length;
+    const verified = activeSection === 'verified';
+    const texts = !sectionEmpty ? ['לא נמצאו תוספים', 'נסו לשנות את החיפוש או את הסינון.']
+      : verified ? ['עדיין אין תוספים מאומתים', 'צוות אוצריא עדיין לא אישר תוספים לרשימה זו.']
+      : ['אין הרחבות', ''];
+    ['empty-title', 'empty-desc'].forEach((id, i) => {
+      const el = document.getElementById(id);
+      el.dataset.t = texts[i];
+      el.textContent = t(texts[i]);
+      el.classList.toggle('hidden', !texts[i]);
+    });
+    const action = document.getElementById('empty-action');
+    action.classList.toggle('hidden', !sectionEmpty);
+    action.textContent = t('מעבר ל„{tab}"', { tab: t(SECTION_TITLES[otherSection()]) });
+  }
+  document.getElementById('empty-action').addEventListener('click', () => selectSection(otherSection()));
 
   // ── דף הבית האצור ──
   function renderHome() {
     const home = document.getElementById('home');
     home.innerHTML = '';
+    const data = homeData();
+    const exact = homeCountsExact();
 
-    const featured = toCatalogList(storeHome.featured);
+    const featured = toCatalogList(data.featured);
     if (featured.length) {
       const sec = document.createElement('section');
       sec.innerHTML = `<div class="home-section-head"><div class="home-section-head-text">${headingHtml(t('תוספים נבחרים'), 'h2')}</div></div>`;
@@ -2035,7 +2305,7 @@
       home.appendChild(sec);
     }
 
-    (storeHome.categories || []).filter(c => c.showOnHome).forEach(c => {
+    (data.categories || []).filter(c => c.showOnHome).forEach(c => {
       const plugins = toCatalogList(c.plugins);
       if (!plugins.length) return;
       const sec = document.createElement('section');
@@ -2046,7 +2316,7 @@
           ${headingHtml(c.name, 'h2')}
           ${c.description ? `<p class="home-section-desc">${esc(c.description)}</p>` : ''}
         </div>
-        <button class="btn btn-text home-see-all" type="button">${esc(t('לכל הקטגוריה ({n}) ←', { n: c.pluginCount }))}</button>`;
+        <button class="btn btn-text home-see-all" type="button">${esc(exact ? t('לכל הקטגוריה ({n}) ←', { n: c.pluginCount }) : t('לכל הקטגוריה ←'))}</button>`;
       head.querySelector('.home-see-all').onclick = () => {
         currentView = { type: 'category', slug: c.slug, name: c.name };
         renderCurrentView();
@@ -2062,7 +2332,7 @@
     // פס גילוי מוצנע אל הרשימה המלאה
     const strip = document.createElement('div');
     strip.className = 'home-footer-strip';
-    strip.innerHTML = `${esc(t('לא מצאתם את מה שחיפשתם? '))}<button class="btn btn-text" type="button">${esc(t('עיינו בכל התוספים ({n}) ←', { n: storeHome.totalPublicPlugins || allPlugins.length }))}</button>`;
+    strip.innerHTML = `${esc(t('לא מצאתם את מה שחיפשתם? '))}<button class="btn btn-text" type="button">${esc(t('עיינו בכל התוספים ({n}) ←', { n: totalCount() }))}</button>`;
     strip.querySelector('button').onclick = () => {
       currentView = { type: 'all' };
       renderCurrentView();
@@ -2117,7 +2387,7 @@
       const res = await apiFetch(withAppVersion(url));
       if (res.status === 200) {
         const data = JSON.parse(res.body);
-        list = toCatalogList(data.results);
+        list = toCatalogList(data.results, { allSections: true });
         relaxed = data.relaxed === true;
       }
     } catch { /* fallback לסינון מקומי */ }
@@ -2137,17 +2407,31 @@
       });
     }
 
+    // החיפוש בתוך הלשונית הפעילה; תוצאות מהלשונית השנייה — כפתור מעבר אליהן
+    const otherCount = list.filter(p => !inSection(p)).length;
+    list = list.filter(p => inSection(p));
     setViewTitle(
-      list.length ? t('נמצאו {n} תוצאות עבור „{q}"', { n: list.length, q }) : '',
+      list.length ? t('נמצאו {n} תוצאות עבור „{q}"', { n: list.length, q })
+        : otherCount ? t('אין תוצאות עבור „{q}" בלשונית זו', { q }) : '',
       relaxed ? t('לא נמצאו התאמות מדויקות — מוצגות תוצאות קרובות') : ''
     );
+    if (otherCount) {
+      const hint = document.createElement('button');
+      hint.type = 'button';
+      hint.className = 'btn btn-text section-hint';
+      hint.textContent = t('הצגת {n} תוצאות ב„{tab}" ←', { n: otherCount, tab: t(SECTION_TITLES[otherSection()]) });
+      hint.onclick = () => selectSection(otherSection());
+      document.getElementById('view-title').appendChild(hint);
+    }
     fillGrid(list);
   }
 
   // ── תגיות ────────────────────────────────────────────────────────
   function initTags() {
     const tagSet = new Set();
-    allPlugins.forEach(p => (p.tags || []).forEach(tag => tagSet.add(tag)));
+    sectionPlugins().forEach(p => (p.tags || []).forEach(tag => tagSet.add(tag)));
+    // תגית שאין לה תוספים בלשונית — חוזרים ל"כל התגיות"
+    if (!tagSet.has(activeTag)) activeTag = 'all';
     const sorted = [...tagSet].sort((a, b) => a.localeCompare(b, sortLocale));
 
     const container = document.getElementById('tags');
@@ -2223,17 +2507,18 @@
   // חיפוש טקסט אינו מטופל כאן — searchQuery פעיל מנותב ל-renderSearch (חיפוש שרת).
   function render() {
     const status = document.getElementById('status-filter').value;
+    const base = sectionPlugins();
 
-    const list = applyInstalledFilter(allPlugins).filter(p => {
+    const list = applyInstalledFilter(base).filter(p => {
       if (status !== 'all' && p.status !== status) return false;
       if (activeTag !== 'all' && !(p.tags || []).includes(activeTag)) return false;
       return true;
     });
 
     const countEl = document.getElementById('plugin-count');
-    countEl.textContent = list.length === allPlugins.length
-      ? t('{n} תוספים', { n: allPlugins.length })
-      : t('{n} מתוך {total}', { n: list.length, total: allPlugins.length });
+    countEl.textContent = list.length === base.length
+      ? t('{n} תוספים', { n: base.length })
+      : t('{n} מתוך {total}', { n: list.length, total: base.length });
 
     fillGrid(list);
   }
@@ -2251,7 +2536,7 @@
       <div class="card-head">
         ${pluginIconHtml(p)}
         <div class="card-head-text">
-          <h3 class="card-title"><button class="card-link" type="button" dir="auto"><span class="card-title-text">${esc(p.name)}</span></button></h3>
+          <h3 class="card-title"><button class="card-link" type="button" dir="auto"><span class="card-title-text">${trustDotHtml(trustMarkOf(p))}${esc(p.name)}</span></button></h3>
           ${pluginMetaHtml(p)}
         </div>
       </div>
@@ -2270,7 +2555,7 @@
 
   // ── דף פרטים ────────────────────────────────────────────────────
   function showDetailPage() {
-    hide('filters'); hide('cats-bar'); hide('tags-wrap'); hide('home'); hide('view-title');
+    hide('section-bar'); hide('filters'); hide('cats-bar'); hide('tags-wrap'); hide('home'); hide('view-title');
     hide('grid'); hide('empty'); hide('loading'); hide('error');
     document.getElementById('plugin-count').textContent = '';
     show('detail-page');
@@ -2333,6 +2618,7 @@
             ${headingHtml(p.name, 'h2', '', 'detail-name')}
             <div class="detail-badges">
               <span class="badge badge-md ${statusClass[p.status] || ''}">${esc(statusLabel(p.status) || p.status)}</span>
+              ${trustBadgeHtml(p)}
             </div>
           </div>
         </div>
@@ -2340,6 +2626,8 @@
         <div class="detail-actions">
           ${installButtonHtml(p, downloadUrl, 'btn btn-md btn-filled detail-install-btn', 'btn btn-md btn-outlined detail-install-btn is-open')}
         </div>
+        ${sectionsEnabled() && p.isVerified !== true ? `
+        <p class="detail-trust-note">${INFO_ICON}<span>${esc(t(INDEPENDENT_NOTICE))}</span></p>` : ''}
       </div>
       ${keyFactsHtml(p)}
       ${p.newerIncompatibleVersion ? `
@@ -2400,6 +2688,13 @@
     });
     restoreState.changed();
     return finishRender(seq);
+  }
+
+  // תג הסימון בדף הפרטים — הנקודה עם התווית בטקסט גלוי
+  function trustBadgeHtml(p) {
+    const mark = trustMarkOf(p);
+    if (!mark) return '';
+    return `<span class="badge badge-md trust-badge">${trustDotHtml(mark, true)}${esc(t(TRUST_LABELS[mark]))}</span>`;
   }
 
   // כפתור התקנה לפי מצב: מותקן ועדכני → כפתור פתיחה (בגוון המשני); מותקן עם

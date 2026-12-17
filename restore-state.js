@@ -20,6 +20,8 @@ window.StoreRestoreState = (() => {
       if (!['recommended', 'newest', 'updated'].includes(value.sort)) return null;
       if (value.detailId !== null && (!boundedText(value.detailId, 128) || !value.detailId)) return null;
       if (!Number.isFinite(value.scrollTop) || value.scrollTop < 0 || value.scrollTop > MAX_SCROLL) return null;
+      // Optional: snapshots saved before the store had sections restore the default tab.
+      if (value.section !== undefined && !['verified', 'independent'].includes(value.section)) return null;
       return {
         version: 1,
         view: view.type === 'category' ? { type: 'category', slug: view.slug } : { type: view.type },
@@ -30,6 +32,7 @@ window.StoreRestoreState = (() => {
         sort: value.sort,
         detailId: value.detailId,
         scrollTop: Math.round(value.scrollTop),
+        section: value.section || 'verified',
       };
     } catch { return null; }
   }

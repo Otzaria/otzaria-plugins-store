@@ -56,6 +56,24 @@ window.TRANSLATIONS.en = {
   'כל התגיות': 'All tags',
   'הצג עוד': 'Show more',
   'הצג פחות': 'Show less',
+  'לכל הקטגוריה ←': 'See all →',
+
+  // ── לשוניות: תוספים מאומתים והרחבות ──
+  'סוג התוספים': 'Plugin type',
+  'תוספים': 'Plugins',
+  'הרחבות': 'Extensions',
+  'תוספים שצוות אוצריא בדק ואישר.': 'Plugins that the Otzaria team has reviewed and approved.',
+  'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.':
+    'These extensions are not part of Otzaria: they were developed by independent developers, who are responsible for them. Installing many extensions can make the app less comfortable to use — install only what you need.',
+  'אומת ואושר על ידי אוצריא': 'Verified and approved by Otzaria',
+  'תוכן תורני שנכתב בבינה מלאכותית ולא אומת': 'Torah content written by AI and not verified',
+  'מקרא': 'Legend',
+  'עדיין אין תוספים מאומתים': 'No verified plugins yet',
+  'צוות אוצריא עדיין לא אישר תוספים לרשימה זו.': 'The Otzaria team has not approved any plugins for this list yet.',
+  'אין הרחבות': 'No extensions',
+  'מעבר ל„{tab}"': 'Go to “{tab}”',
+  'אין תוצאות עבור „{q}" בלשונית זו': 'No results for “{q}” in this tab',
+  'הצגת {n} תוצאות ב„{tab}" ←': 'Show {n} results in “{tab}” →',
 
   // ── כרטיס ותגיות ──
   'גרסה {v}': 'Version {v}',

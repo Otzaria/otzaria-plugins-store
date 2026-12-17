@@ -151,6 +151,9 @@ async function openStore(runtime, options = {}) {
           description: 'Fixture category', pluginCount: host.catalog.length,
           plugins: host.catalog.map(p => ({ id: p.id })),
         });
+        // A test may answer a URL itself (e.g. a server that understands ?section=).
+        const routed = host.route && host.route(url);
+        if (routed) return routed;
         if (url.pathname === '/api/plugins') return response(host.catalog);
         if (url.pathname.endsWith('/store-home')) return response({
           featured: host.catalog.slice(0, 3).map(p => ({ id: p.id })),
