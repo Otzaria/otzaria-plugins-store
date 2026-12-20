@@ -62,7 +62,7 @@ window.TRANSLATIONS.en = {
   'סוג התוספים': 'Plugin type',
   'תוספים': 'Plugins',
   'הרחבות': 'Extensions',
-  'תוספים שצוות אוצריא בדק ואישר.': 'Plugins that the Otzaria team has reviewed and approved.',
+  'תוספים אלה פותחו על ידי מפתחים עצמאיים ללא קשר לאוצריא, אבל עברו בדיקה ואישור על ידי צוות אוצריא.': 'These plugins were developed by independent developers with no affiliation to Otzaria, but were reviewed and approved by the Otzaria team.',
   'הרחבות אלה אינן חלק מאוצריא: הן פותחו בידי מפתחים עצמאיים, והאחריות עליהן מוטלת על מפתחיהן. התקנת הרחבות רבות עלולה לפגוע בנוחות השימוש — התקינו רק את מה שאתם צריכים.':
     'These extensions are not part of Otzaria: they were developed by independent developers, who are responsible for them. Installing many extensions can make the app less comfortable to use — install only what you need.',
   'אומת ואושר על ידי אוצריא': 'Verified and approved by Otzaria',

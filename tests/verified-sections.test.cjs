@@ -84,7 +84,7 @@ browserTest('verified tab is first and selected by default, shows only verified 
   assert.ok(urls.some(u => /\/api\/plugins\?appVersion=/.test(u)));
   assert.ok(urls.some(u => /store-home\?section=verified/.test(u)));
 
-  assert.match(await store.page.locator('#section-intro').innerText(), /תוספים שצוות אוצריא בדק ואישר\./);
+  assert.match(await store.page.locator('#section-intro').innerText(), /תוספים אלה פותחו על ידי מפתחים עצמאיים ללא קשר לאוצריא, אבל עברו בדיקה ואישור על ידי צוות אוצריא\./);
   assert.match(await store.page.locator('#section-intro .trust-legend').innerText(), new RegExp(GREEN));
   assert.equal(await store.page.locator('.section-notice').count(), 0);
 

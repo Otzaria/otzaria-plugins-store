@@ -2074,7 +2074,7 @@
       ? `<ul class="trust-legend" aria-label="${esc(t('מקרא'))}"><li>${trustDotHtml(mark, true)}${esc(t(TRUST_LABELS[mark]))}</li></ul>`
       : '';
     intro.innerHTML = activeSection === 'verified'
-      ? `<p class="section-sub">${esc(t('תוספים שצוות אוצריא בדק ואישר.'))}</p>${legend}`
+      ? `<p class="section-sub">${esc(t('תוספים אלה פותחו על ידי מפתחים עצמאיים ללא קשר לאוצריא, אבל עברו בדיקה ואישור על ידי צוות אוצריא.'))}</p>${legend}`
       : `<div class="section-notice" role="note">${INFO_ICON}<div>${esc(t(INDEPENDENT_NOTICE))}</div></div>${legend}`;
   }
 
