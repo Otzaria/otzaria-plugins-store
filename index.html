@@ -1332,6 +1332,8 @@
   let pendingScroll = null;
   let catalogReady = false;
   let catalogLoading = false;
+  let loadFailed = false;
+  let hiddenDuringLoad = false;
   let reloadSeq = 0;
   let renderSeq = 0;
   let restoredInstance = false;
@@ -1424,7 +1426,12 @@
     content.addEventListener(event, () => { pendingScroll = null; }, { passive: true });
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) restoreState.changed();
+    if (document.hidden) {
+      restoreState.changed();
+      if (catalogLoading) hiddenDuringLoad = true;
+    }
+    // טעינה שנכשלה בזמן שהלשונית הייתה מושהית מתחדשת כשחוזרים אליה (#7886).
+    else if (loadFailed && initialSettingsReady && !catalogLoading) reload();
   });
 
   // storage.get/set — אחסון KV של התוסף (עטיפת { success, data }, זמין מ-0.9.89).
@@ -1758,11 +1765,13 @@
     reload();
   });
 
-  async function reload() {
+  async function reload(isAutoRetry = false) {
     const seq = ++reloadSeq;
     renderSeq++;
     searchSeq++;
     catalogLoading = true;
+    loadFailed = false;
+    hiddenDuringLoad = document.hidden;
     if (pendingScroll === null) pendingScroll = content.scrollTop;
     refreshBtn.classList.add('spinning');
     hide('grid'); hide('empty'); hide('error'); hide('home'); hide('view-title'); hide('detail-page');
@@ -1804,6 +1813,9 @@
     } catch (e) {
       if (seq !== reloadSeq) return;
       catalogLoading = false;
+      // בלשונית מושהית הכשל נמסר רק אחרי החזרה אליה, ולכן מנסים שוב פעם אחת.
+      if (hiddenDuringLoad && !isAutoRetry && !document.hidden) { reload(true); return; }
+      loadFailed = true;
       hide('loading');
       showLoadError(e);
     }
@@ -2917,7 +2929,7 @@
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
     const msg = String((e && e.message) || e || '');
     if (/^HTTP \d+$/.test(msg)) return false;
-    return /SocketException|Failed host lookup|No address associated|Network is unreachable|network.*unreachable|Connection (refused|reset|failed|closed|timed out)|timed? ?out|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK|Failed to fetch|NetworkError|HandshakeException|ClientException|errno|שגיאת רשת|Network error/i.test(msg);
+    return /SocketException|Failed host lookup|No address associated|Network is unreachable|network.*unreachable|Connection (refused|reset|failed|closed|timed out)|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK|Failed to fetch|NetworkError|HandshakeException|ClientException|errno|שגיאת רשת|Network error/i.test(msg);
   }
 
   function showLoadError(e) {
@@ -2936,7 +2948,14 @@
     } else {
       box.classList.remove('offline');
       icon.innerHTML = ERROR_ICON;
-      body.innerHTML = `<p class="state-title">${esc(t('שגיאה בטעינת התוספים: {msg}', { msg: (e && e.message) || '' }))}</p>`;
+      // timeout אינו "אין אינטרנט": גם בקשה שלא נמסרה לדף מושהה מסתיימת כך.
+      const msg = String((e && e.message) || '');
+      const title = /TimeoutException|timed? ?out/i.test(msg)
+        ? t('השרת לא הגיב בזמן. נסו שוב בעוד רגע.')
+        : t('שגיאה בטעינת התוספים: {msg}', { msg });
+      body.innerHTML = `<p class="state-title">${esc(title)}</p>` +
+        `<button class="btn btn-md btn-outlined error-retry" type="button">${esc(t('נסו שוב'))}</button>`;
+      body.querySelector('.error-retry').addEventListener('click', () => reload());
     }
     show('error');
   }
