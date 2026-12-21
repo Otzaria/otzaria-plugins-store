@@ -37,6 +37,7 @@ window.TRANSLATIONS.en = {
   'אם המחשב הזה לא אמור להיות מחובר לאינטרנט, אפשר להסיר את התוסף, או לעבור למצב "מנותק" בהגדרות התוכנה (בהגדרות של אוצריא עצמה, לא של התוסף).':
     'If this computer isn’t supposed to be connected to the internet, you can remove this plugin, or switch to “Offline” mode in the app’s settings (Otzaria’s own settings, not the plugin’s).',
   'נסו שוב': 'Try again',
+  'השרת לא הגיב בזמן. נסו שוב בעוד רגע.': 'The server did not respond in time. Please try again in a moment.',
   'אין חיבור לאינטרנט — הקטגוריה תיטען כשהמחשב יתחבר': 'No internet connection — the category will load once this computer is connected',
   '{n} תוספים': '{n} plugins',
   '{n} מתוך {total}': '{n} of {total}',
