@@ -1432,6 +1432,7 @@
     }
     // טעינה שנכשלה בזמן שהלשונית הייתה מושהית מתחדשת כשחוזרים אליה (#7886).
     else if (loadFailed && initialSettingsReady && !catalogLoading) reload();
+    else if (catalogReady && !catalogLoading) refreshInstalledView();
   });
 
   // storage.get/set — אחסון KV של התוסף (עטיפת { success, data }, זמין מ-0.9.89).
@@ -1601,6 +1602,16 @@
       const res = await Otzaria.call('plugin.listInstalled', {});
       if (res && res.success) adoptInstalledList(res.data);
     } catch { /* נשארים עם המצב שידוע לנו */ }
+  }
+
+  // אוצריא אינה מודיעה לחנות כשתוסף מוסר או מותקן מחוץ לה, ולכן חזרה ללשונית
+  // קוראת שוב את רשימת המותקנים. אחרת תוסף שהוסר בהגדרות נשאר "מותקן ✓" (#8016).
+  // מציירים מחדש רק כשהרשימה השתנתה, ולא בזמן התקנה שעוד רצה (הכפתור שלה).
+  async function refreshInstalledView() {
+    const before = JSON.stringify(installedPlugins);
+    await refreshInstalledFromApp();
+    if (document.hidden || catalogLoading || document.querySelector('.btn-spinner')) return;
+    if (JSON.stringify(installedPlugins) !== before) renderCurrentView({ preserve: true });
   }
 
   // הרשומה המותקנת שתואמת לתוסף מהקטלוג, או null
