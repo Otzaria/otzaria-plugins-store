@@ -73,3 +73,27 @@ browserTest('חזרה ללשונית בלי שינוי ברשימת המותקנ
   assert.equal(catalogCalls(), before);
   assert.ok(await openButtons(page).count() > 0);
 });
+
+// ציור שדולג (התקנה רצה, או שהלשונית הוסתרה שוב באמצע הקריאה) אינו הולך לאיבוד:
+// הרשימה החדשה כבר נקלטה, ולכן החזרה הבאה צריכה לצייר גם בלי שינוי נוסף.
+browserTest('ציור שדולג בזמן התקנה רצה מתבצע בחזרה הבאה ללשונית', async open => {
+  const store = await open({ installed: [installed] });
+  const { page, host } = store;
+  await store.ready();
+  await eventually(async () => assert.ok(await openButtons(page).count() > 0));
+
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<span class="btn-spinner" id="qa-spinner"></span>'));
+  host.installed = [];
+  await setHidden(page, true);
+  await setHidden(page, false);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.ok(await openButtons(page).count() > 0);
+
+  await page.evaluate(() => document.getElementById('qa-spinner').remove());
+  await setHidden(page, true);
+  await setHidden(page, false);
+  await eventually(async () => {
+    assert.equal(await openButtons(page).count(), 0);
+    assert.ok(await installButtons(page).count() > 0);
+  });
+});
